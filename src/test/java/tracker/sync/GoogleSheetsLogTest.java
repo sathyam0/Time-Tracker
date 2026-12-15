@@ -10,7 +10,6 @@ import com.google.api.client.testing.http.MockLowLevelHttpRequest;
 import com.google.api.client.testing.http.MockLowLevelHttpResponse;
 import com.google.api.services.sheets.v4.Sheets;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.net.SocketTimeoutException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -82,10 +81,15 @@ class GoogleSheetsLogTest {
     }
 
     @Test
-    void rowIsIsoTextAndMinutesAndCountsOnTheStartDate() {
+    void rowSendsDatesAndDurationsAsSheetNumbersAndCountsOnTheStartDate() {
         List<Object> row = GoogleSheetsLog.row(session("id-1", "Mario Kart 8 Deluxe"), ZONE);
-        assertEquals(List.of("id-1", "2026-12-15", "Mario Kart 8 Deluxe", "timer",
-                "2026-12-15 23:50:00", "2026-12-16 00:15:00", new BigDecimal("25.05")), row);
+        assertEquals("id-1", row.get(0));
+        assertEquals(46371.0, row.get(1));                                  // 15 Dec 2026, the start date
+        assertEquals("Mario Kart 8 Deluxe", row.get(2));
+        assertEquals("Timer", row.get(3));
+        assertEquals(46371 + (23 * 60 + 50) / 1440.0, (double) row.get(4), 1e-9); // 23:50 on the 15th
+        assertEquals(46372 + 15 / 1440.0, (double) row.get(5), 1e-9);             // 00:15 on the 16th
+        assertEquals((25 * 60 + 3) / 86400.0, (double) row.get(6), 1e-12);        // 0:25:03 as a fraction of a day
     }
 
     @Test
@@ -138,22 +142,31 @@ class GoogleSheetsLogTest {
         String create = server.calls.get(0).body();
         assertTrue(create.contains("\"title\":\"Time Tracker\"") && create.contains("\"en_US\""), create);
         assertTrue(create.contains("\"Log\"") && create.contains("\"Summary\""), create);
+        assertTrue(create.contains("\"timeZone\":\"Europe/London\""), create);
         assertTrue(server.calls.stream().anyMatch(c -> c.url().contains("Log!A1:G1") && c.url().contains("RAW")
-                && c.body().contains("active_minutes")));
-        assertTrue(server.calls.stream().anyMatch(c -> c.url().contains("Summary!A1") && c.url().contains("USER_ENTERED")
-                && c.body().contains("=QUERY(Log!A:G")));
+                && c.body().contains("Time spent")));
+        assertTrue(server.calls.stream().anyMatch(c -> c.url().contains("values:batchUpdate")
+                && c.body().contains("USER_ENTERED") && c.body().contains("=QUERY(Log!A:G") && c.body().contains("This week")));
+        String formatting = server.calls.stream().filter(c -> c.url().endsWith(":batchUpdate"))
+                .map(FakeSheets.Call::body).collect(java.util.stream.Collectors.joining());
+        assertTrue(formatting.contains("[h]:mm:ss") && formatting.contains("ddd d mmm yyyy") && formatting.contains("hiddenByUser"), formatting);
+        assertTrue(formatting.contains("\"addChart\""), formatting);
     }
 
     @Test
     void openAddsOnlyWhatIsMissingAndNeverOverwrites() throws IOException {
         server.handler = call -> call.url().contains("fields=sheets.properties.title")
                 ? json(200, "{\"sheets\":[{\"properties\":{\"title\":\"Log\"}},{\"properties\":{\"title\":\"My notes\"}}]}")
-                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"session_id\",\"date\"]]}")
+                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"Session ID\",\"Date\"]]}")
+                : call.body() != null && call.body().contains("addSheet")
+                        ? json(200, "{\"replies\":[{\"addSheet\":{\"properties\":{\"sheetId\":42,\"title\":\"Summary\"}}}]}")
                 : json(200, "{}");
         GoogleSheetsLog.open(api, "sheet-1", ZONE);
 
         assertTrue(server.calls.stream().anyMatch(c -> c.url().contains(":batchUpdate") && c.body().contains("\"Summary\"")));
-        assertTrue(server.calls.stream().anyMatch(c -> c.url().contains("Summary!A1") && c.method().equals("PUT")));
+        assertTrue(server.calls.stream().anyMatch(c -> c.url().contains("values:batchUpdate") && c.body().contains("=QUERY")));
+        assertTrue(server.calls.stream().anyMatch(c -> c.body() != null && c.body().contains("\"sheetId\":42")),
+                "the new Summary tab is formatted by the id Google gave it");
         assertFalse(server.calls.stream().anyMatch(c -> c.url().contains("Log!A1:G1") && c.method().equals("PUT")),
                 "Log already has headers, so they are left alone");
         assertFalse(server.calls.stream().anyMatch(c -> c.body() != null && c.body().contains("My notes")));
