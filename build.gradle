@@ -36,3 +36,43 @@ run {
         jvmArgs '-Dprism.forceGPU=true'
     }
 }
+
+// Step 7: a native installer for the OS it runs on (dmg / msi / deb), with its own Java runtime.
+// JavaFX goes into that runtime as modules, so App stays the main class; everything else is on the classpath.
+// Run: ./gradlew jpackage -PappVersion=1.2.3 (macOS needs the first number to be 1 or more).
+def jpackageDir = layout.buildDirectory.dir('jpackage')
+def isFx = { File f -> f.name.startsWith('javafx-') }
+def osName = System.getProperty('os.name').toLowerCase()
+def onMac = osName.contains('mac'), onWindows = osName.contains('windows')
+
+tasks.register('jpackageInput', Sync) {
+    from jar
+    from { configurations.runtimeClasspath.filter { !isFx(it) } }
+    into jpackageDir.map { it.dir('input') }
+}
+
+tasks.register('jpackageFx', Sync) {
+    from { configurations.runtimeClasspath.filter(isFx) }
+    into jpackageDir.map { it.dir('fx') }
+}
+
+tasks.register('jpackage', Exec) {
+    dependsOn 'jpackageInput', 'jpackageFx'
+    def jpackageTool = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+            .map { it.metadata.installationPath.file('bin/jpackage' + (onWindows ? '.exe' : '')).asFile.path }
+    def type = findProperty('installerType') ?: (onMac ? 'dmg' : onWindows ? 'msi' : 'deb')
+    def dir = jpackageDir.get().asFile
+    def out = new File(dir, 'out')
+    doFirst {
+        delete out
+        executable jpackageTool.get()
+    }
+    args '--type', type, '--dest', out,
+         '--name', 'Time Tracker', '--app-version', findProperty('appVersion') ?: '1.0.0',
+         '--input', new File(dir, 'input'), '--main-jar', 'time-tracker.jar', '--main-class', 'tracker.ui.App',
+         '--module-path', new File(dir, 'fx'),
+         // From jdeps, plus jdk.crypto.ec, which Java 21 needs for HTTPS to Google and jdeps can't see.
+         '--add-modules', 'javafx.controls,java.desktop,java.naming,java.security.jgss,java.sql,jdk.httpserver,jdk.unsupported,jdk.crypto.ec'
+    if (onWindows) args '--win-menu', '--win-shortcut', '--win-dir-chooser', '--win-upgrade-uuid', '6f1c7a52-3d0e-4b8a-9b9e-2f4d1c5e7a10'
+    else if (!onMac && type != 'app-image') args '--linux-package-name', 'time-tracker', '--linux-shortcut', '--linux-menu-group', 'Utility'
+}

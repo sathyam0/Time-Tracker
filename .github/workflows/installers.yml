@@ -1,0 +1,72 @@
+name: Installers
+
+# Builds a .dmg, .msi and .deb. Pushing a tag like v1.0.0 also publishes them as a GitHub Release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The secret holds the Desktop OAuth client JSON. It goes into the app so users don't set anything up.
+      # The file is gitignored and never printed.
+      - name: Add the Google sign-in client
+        env:
+          CLIENT: ${{ secrets.GOOGLE_OAUTH_CLIENT }}
+        run: |
+          if [ -z "$CLIENT" ]; then
+            echo "::warning::GOOGLE_OAUTH_CLIENT is not set, so this build can't connect to Google."
+            exit 0
+          fi
+          printf '%s' "$CLIENT" > src/main/resources/tracker/oauth-client.json
+
+      # jpackage in Java 21 makes .msi files with WiX 3, which newer Windows runners no longer include.
+      - name: Install WiX 3
+        if: runner.os == 'Windows'
+        run: choco install wixtoolset -y --no-progress
+
+      - name: Test and build the installer
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # A tag like v1.2.3 sets the version; anything else (a manual run) builds 1.0.0.
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$version" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then version=1.0.0; fi
+          ./gradlew --no-daemon test jpackage -PappVersion="$version"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: build/jpackage/out/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --title "Time Tracker $GITHUB_REF_NAME" --generate-notes

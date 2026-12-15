@@ -8,7 +8,19 @@ You type what you're working on, start a stopwatch or a countdown, and stop when
 
 The app works without Google. If you never connect, sessions stay in `~/.timetracker/sessions.tsv`.
 
-## Running it
+## Download
+
+Installers for macOS, Windows and Linux are on the [Releases page](https://github.com/sathyam0/Time-Tracker/releases). They include their own Java, so there's nothing else to install, and Connect Google works without any setup.
+
+The installers aren't signed, so the first launch needs one extra step:
+
+- macOS: open the app, then go to System Settings, Privacy & Security, and click Open Anyway.
+- Windows: if SmartScreen appears, click More info, then Run anyway.
+- Linux: install the `.deb` with `sudo apt install ./time-tracker_*.deb`.
+
+The macOS build is for Apple silicon Macs.
+
+## Running from source
 
 You need JDK 21. Everything else comes through the Gradle wrapper.
 
@@ -50,6 +62,14 @@ People using a packaged build do nothing here. To run from source with Google sy
 6. Under Audience, publish the app to In production. In Testing mode Google expires sign-ins after 7 days. `drive.file` is a non-sensitive scope, so publishing needs no Google review.
 
 The app looks for the client file inside the packaged app first (`src/main/resources/tracker/oauth-client.json`, which is gitignored) and then in `~/.timetracker`. If it finds neither, the app still runs and Connect Google is greyed out.
+
+To build an installer for the system you're on (`.dmg`, `.msi` or `.deb`):
+
+```sh
+./gradlew jpackage -PappVersion=1.0.0
+```
+
+The result is in `build/jpackage/out`. GitHub Actions builds all three when a tag like `v1.0.0` is pushed (`.github/workflows/installers.yml`). It puts the OAuth client into the app from the repository secret `GOOGLE_OAUTH_CLIENT`.
 
 ## How it's built
 
