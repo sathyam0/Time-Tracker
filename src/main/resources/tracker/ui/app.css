@@ -165,3 +165,51 @@
     -fx-background-color: #18181b;
     -fx-text-fill: white;
 }
+
+/* Sync spot: a quiet text button. The dot carries the status colour, the words carry the meaning. */
+.sync {
+    -fx-background-color: transparent;
+    -fx-text-fill: #52525b;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-padding: 2 6;
+    -fx-graphic-text-gap: 6;
+}
+
+.sync:hover {
+    -fx-background-color: #ececef;
+}
+
+.sync:disabled {
+    -fx-opacity: 0.7;
+}
+
+.dot.ok { -fx-fill: #16a34a; }
+.dot.pending { -fx-fill: #d97706; }
+.dot.failed { -fx-fill: #dc2626; }
+
+.context-menu {
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+    -fx-padding: 4;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.12), 12, 0, 0, 2);
+}
+
+.menu-item {
+    -fx-background-radius: 6;
+    -fx-padding: 6 12;
+}
+
+.menu-item:focused {
+    -fx-background-color: #ececef;
+}
+
+.menu-item:focused .label {
+    -fx-text-fill: #18181b;
+}
+
+/* Clickable states (Connect, Reconnect, Sheet not found) use the accent colour. */
+.sync.action {
+    -fx-text-fill: #2563eb;
+    -fx-font-weight: bold;
+}

@@ -10,14 +10,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import tracker.core.RunningSession;
 import tracker.core.Session;
 import tracker.core.TaskNames;
@@ -27,17 +30,27 @@ import tracker.core.TaskNames;
  * <ul>
  *   <li>{@code sessions.tsv}: every finished session, one per line, only ever appended to</li>
  *   <li>{@code active.properties}: a checkpoint of the running session, for crash recovery</li>
+ *   <li>{@code synced.txt}: ids of sessions already sent, one per line</li>
+ *   <li>{@code sheet-id.txt}: the Google spreadsheet this app created</li>
  * </ul>
+ * The folder is readable only by its owner, because it also holds the Google sign-in token.
  */
 public final class LocalStore {
 
     private final Path sessions;
     private final Path active;
+    private final Path synced;
+    private final Path sheetId;
 
     public LocalStore(Path dir) throws IOException {
         Files.createDirectories(dir);
+        if (dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        } // Windows: folders under the user profile are already private to the user
         this.sessions = dir.resolve("sessions.tsv");
         this.active = dir.resolve("active.properties");
+        this.synced = dir.resolve("synced.txt");
+        this.sheetId = dir.resolve("sheet-id.txt");
     }
 
     public static Path defaultDir() {
@@ -68,6 +81,36 @@ public final class LocalStore {
             }
         }
         return out;
+    }
+
+    public void markSynced(String id) throws IOException {
+        Files.writeString(synced, id + "\n", StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.SYNC);
+    }
+
+    /** Sessions not yet sent, oldest first. */
+    public List<Session> unsynced() throws IOException {
+        Set<String> done = Files.exists(synced)
+                ? new HashSet<>(Files.readAllLines(synced, StandardCharsets.UTF_8))
+                : Set.of();
+        return sessions().stream().filter(s -> !done.contains(s.id())).toList();
+    }
+
+    /** Forget what was sent, so every session goes to a new destination. */
+    public void clearSynced() throws IOException {
+        Files.deleteIfExists(synced);
+    }
+
+    public Optional<String> sheetId() throws IOException {
+        return Files.exists(sheetId) ? Optional.of(Files.readString(sheetId).strip()).filter(s -> !s.isEmpty()) : Optional.empty();
+    }
+
+    public void saveSheetId(String id) throws IOException {
+        Files.writeString(sheetId, id, StandardCharsets.UTF_8);
+    }
+
+    public void clearSheetId() throws IOException {
+        Files.deleteIfExists(sheetId);
     }
 
     /** Records the running session's state, so it can be recovered if the app dies. */

@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -118,5 +119,37 @@ class LocalStoreTest {
         Files.writeString(dir.resolve("active.properties"), "id=x\nlastSeen=garbage\n");
         assertEquals(Optional.empty(), new LocalStore(dir).recover(ZONE));
         assertTrue(Files.exists(dir.resolve("active.properties.bad")));
+    }
+
+    @Test
+    void syncedSessionsLeaveTheQueueAndClearingSendsThemAgain() throws IOException {
+        LocalStore store = new LocalStore(dir);
+        Session a = new Session("a", "Read", Mode.STOPWATCH, clock.instant(), clock.instant(), ofMinutes(1));
+        Session b = new Session("b", "Read", Mode.STOPWATCH, clock.instant(), clock.instant(), ofMinutes(1));
+        store.append(a);
+        store.append(b);
+        store.markSynced("a");
+        assertEquals(List.of(b), new LocalStore(dir).unsynced());
+        store.clearSynced();
+        assertEquals(List.of(a, b), store.unsynced());
+    }
+
+    @Test
+    void sheetIdIsRememberedAndCanBeForgotten() throws IOException {
+        LocalStore store = new LocalStore(dir);
+        assertEquals(Optional.empty(), store.sheetId());
+        store.saveSheetId("abc123");
+        assertEquals(Optional.of("abc123"), new LocalStore(dir).sheetId());
+        store.clearSheetId();
+        assertEquals(Optional.empty(), store.sheetId());
+    }
+
+    @Test
+    void folderIsReadableOnlyByItsOwner() throws IOException {
+        Path folder = dir.resolve("tt");
+        new LocalStore(folder);
+        if (folder.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(folder)));
+        }
     }
 }

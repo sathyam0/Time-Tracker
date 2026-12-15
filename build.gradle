@@ -15,6 +15,8 @@ javafx {
 }
 
 dependencies {
+    implementation 'com.google.apis:google-api-services-sheets:v4-rev20261202-2.9.4'
+
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

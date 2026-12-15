@@ -16,12 +16,16 @@ import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ButtonBar.ButtonData;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
@@ -31,17 +35,23 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Circle;
 import tracker.core.RunningSession;
 import tracker.core.Session;
 import tracker.core.Session.Mode;
 import tracker.core.TaskNames;
 import tracker.storage.LocalStore;
+import tracker.sync.Syncer;
 
 /**
  * The one window. Seven things on screen: mode switch, task, time, primary button, Stop,
  * today's total, sync status. Keys: Enter start/pause/resume, Esc stop, Ctrl/Cmd+1/2 mode.
  */
 final class MainView {
+
+    /** What the window can ask of Google. App supplies these, so the UI never touches Google itself. */
+    record GoogleActions(boolean available, Runnable connect, Runnable disconnect,
+                         Runnable createSheet, Runnable syncSoon) {}
 
     private static final KeyCombination STOPWATCH_KEY = new KeyCodeCombination(KeyCode.DIGIT1, KeyCombination.SHORTCUT_DOWN);
     private static final KeyCombination TIMER_KEY = new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN);
@@ -52,6 +62,7 @@ final class MainView {
     private final TaskNames names;
     private final LocalStore store;
     private final List<Session> sessions; // what's in the store, kept in memory for today's total
+    private final GoogleActions google;
 
     private final VBox root = new VBox();
     private final ToggleButton stopwatchTab = new ToggleButton("Stopwatch");
@@ -62,17 +73,21 @@ final class MainView {
     private final Button primary = new Button("Start");
     private final Button stop = new Button("Stop");
     private final Label today = new Label();
-    private final Label sync = new Label(); // filled in by step 4
+    private final Button sync = new Button();
+    private final ContextMenu syncMenu = new ContextMenu();
 
     private RunningSession running;
     private Instant lastCheckpoint = Instant.MIN;
     private boolean askingAboutSleep;
+    private Syncer.State syncState = new Syncer.State(Syncer.Status.NOT_CONNECTED, 0);
+    private Alert signInDialog;
 
-    MainView(Clock clock, TaskNames names, LocalStore store, List<Session> saved) {
+    MainView(Clock clock, TaskNames names, LocalStore store, List<Session> saved, GoogleActions google) {
         this.clock = clock;
         this.names = names;
         this.store = store;
         this.sessions = new ArrayList<>(saved);
+        this.google = google;
         this.task = new TaskField(names);
         build();
         wire();
@@ -119,7 +134,13 @@ final class MainView {
         HBox buttons = new HBox(12, primary, stop);
 
         today.getStyleClass().add("muted");
-        sync.getStyleClass().add("muted");
+        sync.getStyleClass().add("sync");
+        MenuItem syncNow = new MenuItem("Sync now");
+        syncNow.setOnAction(e -> google.syncSoon().run());
+        MenuItem disconnect = new MenuItem("Disconnect Google");
+        disconnect.setOnAction(e -> google.disconnect().run());
+        syncMenu.getItems().addAll(syncNow, disconnect);
+        showSync(syncState);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox footer = new HBox(today, spacer, sync);
@@ -131,6 +152,7 @@ final class MainView {
 
     private void wire() {
         primary.setOnAction(e -> onPrimary());
+        sync.setOnAction(e -> onSyncButton());
         stop.setOnAction(e -> onStop());
         task.textProperty().addListener((obs, old, now) -> refresh());
         duration.textProperty().addListener((obs, old, now) -> duration.getStyleClass().remove("error"));
@@ -229,6 +251,87 @@ final class MainView {
             return;
         }
         clearCheckpoint();
+        google.syncSoon().run();
+    }
+
+    /** The sync spot: a Connect button until connected, then the status, with a small menu. */
+    void showSync(Syncer.State state) {
+        Syncer.Status previous = syncState.status();
+        syncState = state;
+        String dot = null;
+        String text;
+        switch (state.status()) {
+            case NOT_CONNECTED -> text = google.available() ? "Connect Google" : "Saved on this computer";
+            case CONNECTING -> text = "Connecting…";
+            case SYNCED -> { text = "Synced"; dot = "ok"; }
+            case PENDING -> { text = state.waiting() + " waiting to sync"; dot = "pending"; }
+            case FAILED -> { text = "Sync failed, retrying"; dot = "failed"; }
+            case RECONNECT -> text = "Reconnect Google";
+            case SHEET_MISSING -> text = "Sheet not found";
+            default -> throw new IllegalStateException();
+        }
+        sync.setText(text);
+        Syncer.Status st = state.status();
+        toggleClass(sync, "action", (st == Syncer.Status.NOT_CONNECTED && google.available())
+                || st == Syncer.Status.RECONNECT || st == Syncer.Status.SHEET_MISSING);
+        if (dot == null) {
+            sync.setGraphic(null);
+        } else {
+            Circle c = new Circle(4);
+            c.getStyleClass().addAll("dot", dot);
+            sync.setGraphic(c);
+        }
+        sync.setDisable(state.status() == Syncer.Status.CONNECTING
+                || (state.status() == Syncer.Status.NOT_CONNECTED && !google.available()));
+        if (state.status() != Syncer.Status.CONNECTING && signInDialog != null) {
+            signInDialog.close();
+            signInDialog = null;
+        }
+        if (state.status() == Syncer.Status.SHEET_MISSING && previous != Syncer.Status.SHEET_MISSING && root.getScene() != null) {
+            Platform.runLater(this::askAboutMissingSheet);
+        }
+    }
+
+    private void onSyncButton() {
+        switch (syncState.status()) {
+            case NOT_CONNECTED, RECONNECT -> google.connect().run();
+            case SHEET_MISSING -> askAboutMissingSheet();
+            default -> syncMenu.show(sync, javafx.geometry.Side.TOP, 0, -4);
+        }
+    }
+
+    /** Shown while the browser sign-in is open; also offers the link, for when no browser opens (WSL). */
+    void showSignInLink(String url, Runnable cancel) {
+        TextField link = new TextField(url);
+        link.setEditable(false);
+        Button copy = new Button("Copy link");
+        copy.getStyleClass().add("secondary");
+        copy.setOnAction(e -> {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(url);
+            Clipboard.getSystemClipboard().setContent(content);
+            copy.setText("Copied");
+        });
+        HBox.setHgrow(link, Priority.ALWAYS);
+        VBox body = new VBox(12, new Label("Finish signing in to Google in your browser.\nIf no browser opened, copy this link into one:"),
+                new HBox(8, link, copy));
+        signInDialog = dialog("Connect Google", "", ButtonType.CANCEL);
+        signInDialog.getDialogPane().setContent(body);
+        signInDialog.setOnHidden(e -> cancel.run()); // harmless once sign-in has finished
+        signInDialog.show();
+    }
+
+    private void askAboutMissingSheet() {
+        if (syncState.status() != Syncer.Status.SHEET_MISSING) return;
+        ButtonType other = new ButtonType("Try another account", ButtonData.OTHER);
+        ButtonType create = new ButtonType("Create a new sheet", ButtonData.OK_DONE);
+        ButtonType later = new ButtonType("Not now", ButtonData.CANCEL_CLOSE);
+        Alert ask = dialog("Your Time Tracker sheet wasn't found",
+                "It may have been deleted, or you may have signed in with a different Google account.\n\n"
+                        + "A new sheet gets every session saved on this computer.", other, create, later);
+        ButtonType choice = ask.showAndWait().orElse(later);
+        if (choice == create) google.createSheet().run();
+        if (choice == other) google.connect().run(); // connect always lets you pick the account
     }
 
     private void onTick() {
@@ -302,6 +405,7 @@ final class MainView {
 
     private Alert dialog(String title, String text, ButtonType... buttons) {
         Alert a = new Alert(Alert.AlertType.NONE, text, buttons);
+        a.setResizable(true);
         a.setTitle(title);
         a.setHeaderText(title);
         a.initOwner(root.getScene().getWindow());
