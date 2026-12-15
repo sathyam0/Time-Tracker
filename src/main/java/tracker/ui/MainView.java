@@ -30,6 +30,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -63,6 +64,7 @@ final class MainView {
     private final LocalStore store;
     private final List<Session> sessions; // what's in the store, kept in memory for today's total
     private final GoogleActions google;
+    private final boolean reduceMotion;
 
     private final VBox root = new VBox();
     private final ToggleButton stopwatchTab = new ToggleButton("Stopwatch");
@@ -75,6 +77,9 @@ final class MainView {
     private final Label today = new Label();
     private final Button sync = new Button();
     private final ContextMenu syncMenu = new ContextMenu();
+    private final StackPane timeSlot = new StackPane();
+    private FinishAnimation finish;
+    private boolean celebrating; // the timer's finish is showing "00:00" and its caption
 
     private RunningSession running;
     private Instant lastCheckpoint = Instant.MIN;
@@ -82,12 +87,13 @@ final class MainView {
     private Syncer.State syncState = new Syncer.State(Syncer.Status.NOT_CONNECTED, 0);
     private Alert signInDialog;
 
-    MainView(Clock clock, TaskNames names, LocalStore store, List<Session> saved, GoogleActions google) {
+    MainView(Clock clock, TaskNames names, LocalStore store, List<Session> saved, GoogleActions google, boolean reduceMotion) {
         this.clock = clock;
         this.names = names;
         this.store = store;
         this.sessions = new ArrayList<>(saved);
         this.google = google;
+        this.reduceMotion = reduceMotion;
         this.task = new TaskField(names);
         build();
         wire();
@@ -106,6 +112,7 @@ final class MainView {
         // A segmented control always has one side selected.
         modes.selectedToggleProperty().addListener((obs, old, now) -> {
             if (now == null) old.setSelected(true);
+            if (finish != null) finish.stop();
             refresh();
         });
         stopwatchTab.setMaxWidth(Double.MAX_VALUE);
@@ -120,8 +127,9 @@ final class MainView {
         duration.getStyleClass().addAll("time", "duration");
         duration.setAlignment(Pos.CENTER);
         duration.setAccessibleText("Timer duration, minutes or hours:minutes:seconds");
-        StackPane timeSlot = new StackPane(time, duration);
+        timeSlot.getChildren().addAll(time, duration);
         VBox.setVgrow(timeSlot, Priority.ALWAYS);
+        finish = new FinishAnimation(timeSlot, time, duration, reduceMotion);
 
         primary.getStyleClass().add("primary");
         primary.setDefaultButton(true);
@@ -156,7 +164,10 @@ final class MainView {
         stop.setOnAction(e -> onStop());
         task.textProperty().addListener((obs, old, now) -> refresh());
         duration.textProperty().addListener((obs, old, now) -> duration.getStyleClass().remove("error"));
+        // Any key or click ends the finish celebration at once, so it never blocks editing the next timer.
+        root.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> finish.stop());
         root.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            finish.stop();
             if (running != null) return;
             if (STOPWATCH_KEY.match(e)) { stopwatchTab.setSelected(true); e.consume(); }
             if (TIMER_KEY.match(e)) { timerTab.setSelected(true); e.consume(); }
@@ -184,6 +195,7 @@ final class MainView {
     }
 
     private void start() {
+        finish.stop(); // starting again mid-celebration skips straight to the end of it
         String name = TaskNames.clean(task.getText());
         if (name.isEmpty()) {
             task.requestFocus();
@@ -341,7 +353,14 @@ final class MainView {
                 askingAboutSleep = true;
                 Platform.runLater(() -> askAboutSleep(slept)); // dialogs can't open inside an animation pulse
             } else if (running.mode() == Mode.TIMER && running.isFinished()) {
-                record(running.stop()); // step 5 adds the chime and finish animation here
+                Session done = running.stop();
+                record(done); // saved before anything plays, so closing the window now loses nothing
+                Chime.play();
+                celebrating = true;
+                finish.play(done.task() + " · " + formatShort(done.active()) + " logged", () -> {
+                    celebrating = false;
+                    refresh();
+                });
             } else if (Duration.between(lastCheckpoint, clock.instant()).compareTo(HEARTBEAT) >= 0) {
                 checkpoint();
             }
@@ -423,8 +442,8 @@ final class MainView {
         stopwatchTab.setDisable(!idle);
         timerTab.setDisable(!idle);
         task.setEditable(idle);
-        duration.setVisible(timerIdle);
-        time.setVisible(!timerIdle);
+        duration.setVisible(timerIdle && !celebrating);
+        time.setVisible(!timerIdle || celebrating);
 
         if (idle) {
             time.setText(format(Duration.ZERO));

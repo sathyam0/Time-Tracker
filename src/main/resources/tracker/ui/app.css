@@ -213,3 +213,17 @@
     -fx-text-fill: #2563eb;
     -fx-font-weight: bold;
 }
+
+/* Timer finish: thin accent rings and a quiet caption. */
+.finish-ring {
+    -fx-fill: transparent;
+    -fx-stroke: #2563eb;
+    -fx-stroke-width: 2;
+}
+
+.finish-caption {
+    -fx-text-fill: #18181b;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0 8 0;
+}

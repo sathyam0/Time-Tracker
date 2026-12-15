@@ -4,10 +4,13 @@ import com.google.api.client.auth.oauth2.Credential;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.services.sheets.v4.Sheets;
 import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
+import java.util.Properties;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -44,7 +47,8 @@ public final class App extends Application {
 
         syncer = new Syncer(store, state -> Platform.runLater(() -> view.showSync(state)));
         view = new MainView(clock, names, store, saved, new MainView.GoogleActions(
-                google != null, this::connect, this::disconnect, this::createSheet, syncer::syncSoon));
+                google != null, this::connect, this::disconnect, this::createSheet, syncer::syncSoon),
+                reduceMotion(dir.resolve("config.properties")));
 
         Scene scene = new Scene(view.root(), 380, 460);
         scene.getStylesheets().add(App.class.getResource("app.css").toExternalForm());
@@ -68,6 +72,18 @@ public final class App extends Application {
             System.err.println("Couldn't read the saved sign-in: " + e.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /** {@code reduceMotion=true} in config.properties swaps the finish animation for a fade. */
+    static boolean reduceMotion(Path config) {
+        if (!Files.exists(config)) return false;
+        Properties p = new Properties();
+        try (Reader r = Files.newBufferedReader(config)) {
+            p.load(r);
+        } catch (IOException e) {
+            System.err.println("Couldn't read config.properties: " + e.getMessage());
+        }
+        return Boolean.parseBoolean(p.getProperty("reduceMotion", "false").strip());
     }
 
     @Override
