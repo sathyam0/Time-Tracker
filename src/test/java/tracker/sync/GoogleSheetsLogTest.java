@@ -190,4 +190,32 @@ class GoogleSheetsLogTest {
         IOException other = assertThrows(IOException.class, () -> GoogleSheetsLog.open(api, "sheet-1", ZONE));
         assertFalse(other instanceof SessionLog.AccessLost || other instanceof SessionLog.DestinationGone);
     }
+
+    @Test
+    void sheetInTheBinCountsAsGone() {
+        server.handler = call -> call.url().contains("drive/v3/files/sheet-1")
+                ? json(200, "{\"trashed\":true}") : json(200, "{}");
+        assertThrows(SessionLog.DestinationGone.class, () -> GoogleSheetsLog.open(api, "sheet-1", ZONE));
+    }
+
+    @Test
+    void binnedWhileRunningIsNoticedBeforeTheNextAppend() throws IOException {
+        GoogleSheetsLog log = openWithLog();
+        server.handler = call -> call.url().contains("drive/v3/files") ? json(200, "{\"trashed\":true}") : json(200, "{}");
+        log.lastBinCheck = System.nanoTime() - 61_000_000_000L; // the last check was over a minute ago
+        assertThrows(SessionLog.DestinationGone.class, () -> log.log(session("id-1", "Read")));
+        assertTrue(server.appends().isEmpty());
+    }
+
+    @Test
+    void failedBinCheckNeverMakesANewSheet() throws IOException {
+        // e.g. the Drive API isn't enabled in the Cloud project: 403, which must be ignored here
+        server.handler = call -> call.url().contains("drive/v3/files")
+                ? error(403, "PERMISSION_DENIED", "Drive API has not been used in project")
+                : call.url().contains("fields=sheets.properties.title")
+                ? json(200, "{\"sheets\":[{\"properties\":{\"title\":\"Log\"}},{\"properties\":{\"title\":\"Summary\"}}]}")
+                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"Session ID\"]]}")
+                : json(200, "{}");
+        assertEquals("sheet-1", GoogleSheetsLog.open(api, "sheet-1", ZONE).id());
+    }
 }

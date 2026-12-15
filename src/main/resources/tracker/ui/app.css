@@ -121,6 +121,12 @@
     -fx-border-color: transparent transparent -accent transparent;
 }
 
+/* While editing, the previous time shows greyed out until you type a new one. */
+.duration,
+.duration:focused {
+    -fx-prompt-text-fill: -faint;
+}
+
 .duration.error {
     -fx-border-color: transparent transparent #f2555a transparent;
 }

@@ -35,6 +35,7 @@ public final class App extends Application {
     private GoogleSignIn google; // null when the app has no OAuth client: it then runs fully offline
     private Syncer syncer;
     private MainView view;
+    private volatile boolean recreating; // a lost sheet is recreated once, never in a loop
 
     @Override
     public void start(Stage stage) throws Exception {
@@ -45,9 +46,9 @@ public final class App extends Application {
         TaskNames names = new TaskNames();
         saved.forEach(s -> names.canonical(s.task())); // oldest first, so the first spelling wins
 
-        syncer = new Syncer(store, state -> Platform.runLater(() -> view.showSync(state)));
+        syncer = new Syncer(store, this::onSyncState);
         view = new MainView(clock, names, store, saved, new MainView.GoogleActions(
-                google != null, this::connect, this::disconnect, this::createSheet, syncer::syncSoon),
+                google != null, this::connect, this::disconnect, syncer::syncSoon),
                 reduceMotion(dir.resolve("config.properties")));
 
         Scene scene = new Scene(view.root(), 380, 460);
@@ -92,8 +93,20 @@ public final class App extends Application {
         if (syncer != null) syncer.shutdown();
     }
 
-    /** Connect, Reconnect and Try another account: drop any old sign-in, then sign in fresh. */
+    /** Runs on the sync thread. A deleted (or binned) sheet is replaced straight away, without asking. */
+    private void onSyncState(Syncer.State state) {
+        if (state.status() == Syncer.Status.SHEET_MISSING && !recreating) {
+            recreating = true;
+            createSheet();
+        } else if (state.status() == Syncer.Status.SYNCED) {
+            recreating = false;
+        }
+        Platform.runLater(() -> view.showSync(state));
+    }
+
+    /** Connect and Reconnect: drop any old sign-in, then sign in fresh with the account picker. */
     private void connect() {
+        recreating = false;
         syncer.disconnect(google::signOut);
         syncer.connect(this::openSheet);
     }

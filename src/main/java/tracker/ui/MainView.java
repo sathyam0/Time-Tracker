@@ -54,7 +54,7 @@ final class MainView {
 
     /** What the window can ask of Google. App supplies these, so the UI never touches Google itself. */
     record GoogleActions(boolean available, Runnable connect, Runnable disconnect,
-                         Runnable createSheet, Runnable syncSoon) {}
+                         Runnable syncSoon) {}
 
     private static final KeyCombination STOPWATCH_KEY = new KeyCodeCombination(KeyCode.DIGIT1, KeyCombination.SHORTCUT_DOWN);
     private static final KeyCombination TIMER_KEY = new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN);
@@ -77,6 +77,7 @@ final class MainView {
     private final ClockDigits time = new ClockDigits(Font.font(FAMILY, FontWeight.EXTRA_LIGHT, 76));
     private final TextField duration = new TextField();
     private String timerDigits = "2500"; // typed like a phone timer: digits fill hh mm ss from the right
+    private String typed;                // digits typed since the field was focused; null when not editing
     private final Button primary = new Button("Start");
     private final Button stop = new Button("Stop");
     private final Label today = new Label();
@@ -133,7 +134,7 @@ final class MainView {
         duration.setStyle("-fx-font-family: '" + FAMILY + "'; -fx-font-weight: 200; -fx-font-size: 44px;");
         duration.setAlignment(Pos.CENTER);
         duration.setAccessibleText("Timer duration. Type digits: 5 is 5 seconds, 500 is 5 minutes, 10000 is 1 hour");
-        duration.setText(showDigits(timerDigits));
+        showTimer();
         timeSlot.getChildren().addAll(time, duration);
         VBox.setVgrow(timeSlot, Priority.ALWAYS);
         finish = new FinishAnimation(timeSlot, time, duration, reduceMotion);
@@ -171,20 +172,30 @@ final class MainView {
         sync.setOnAction(e -> onSyncButton());
         stop.setOnAction(e -> onStop());
         task.textProperty().addListener((obs, old, now) -> refresh());
-        // Digits only, filling from the right; Backspace removes the last one. Paste and cut are undone.
+        // Editing the timer: on focus the current time greys out (as the prompt) and typed digits
+        // replace it, filling from the right. Leave without typing and the old time stays.
+        duration.focusedProperty().addListener((obs, was, focused) -> {
+            if (focused) typed = ""; else commitTyped();
+            showTimer();
+        });
         duration.addEventFilter(KeyEvent.KEY_TYPED, e -> {
             String c = e.getCharacter();
-            if (c.length() == 1 && Character.isDigit(c.charAt(0))) setTimerDigits(pushDigit(timerDigits, c.charAt(0)));
+            if (c.length() == 1 && Character.isDigit(c.charAt(0))) {
+                typed = pushDigit(typed == null ? "" : typed, c.charAt(0));
+                showTimer();
+            }
             e.consume();
         });
         duration.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.BACK_SPACE) {
-                setTimerDigits(timerDigits.isEmpty() ? "" : timerDigits.substring(0, timerDigits.length() - 1));
-                e.consume();
-            }
+            if (typed == null || typed.isEmpty()) return;
+            if (e.getCode() == KeyCode.BACK_SPACE) typed = typed.substring(0, typed.length() - 1);
+            else if (e.getCode() == KeyCode.ESCAPE) typed = ""; // back to the greyed original
+            else return;
+            showTimer();
+            e.consume();
         });
-        duration.textProperty().addListener((obs, old, now) -> {
-            if (!now.equals(showDigits(timerDigits))) duration.setText(showDigits(timerDigits));
+        duration.textProperty().addListener((obs, old, now) -> { // undoes paste and cut
+            if (!now.equals(timerText())) duration.setText(timerText());
         });
         // Any key or click ends the finish celebration at once, so it never blocks editing the next timer.
         root.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> finish.stop());
@@ -225,13 +236,15 @@ final class MainView {
         }
         Duration target = null;
         if (mode() == Mode.TIMER) {
+            commitTyped();
             target = timerDuration(timerDigits);
             if (target.isZero()) {
                 toggleClass(duration, "error", true);
                 duration.requestFocus();
                 return;
             }
-            setTimerDigits(digitsOf(target)); // "90" seconds becomes 00h 01m 30s
+            timerDigits = digitsOf(target); // "90" seconds becomes 00h 01m 30s
+            showTimer();
         }
         String canonical = names.canonical(name);
         task.setText(canonical);
@@ -289,7 +302,6 @@ final class MainView {
 
     /** The sync spot: a Connect button until connected, then the status, with a small menu. */
     void showSync(Syncer.State state) {
-        Syncer.Status previous = syncState.status();
         syncState = state;
         String dot = null;
         String text;
@@ -300,7 +312,7 @@ final class MainView {
             case PENDING -> { text = state.waiting() + " waiting to sync"; dot = "pending"; }
             case FAILED -> { text = "Sync failed, retrying"; dot = "failed"; }
             case RECONNECT -> text = "Reconnect Google";
-            case SHEET_MISSING -> text = "Sheet not found";
+            case SHEET_MISSING -> text = "Sheet not found, reconnect";
             default -> throw new IllegalStateException();
         }
         sync.setText(text);
@@ -320,15 +332,11 @@ final class MainView {
             signInDialog.close();
             signInDialog = null;
         }
-        if (state.status() == Syncer.Status.SHEET_MISSING && previous != Syncer.Status.SHEET_MISSING && root.getScene() != null) {
-            Platform.runLater(this::askAboutMissingSheet);
-        }
     }
 
     private void onSyncButton() {
         switch (syncState.status()) {
-            case NOT_CONNECTED, RECONNECT -> google.connect().run();
-            case SHEET_MISSING -> askAboutMissingSheet();
+            case NOT_CONNECTED, RECONNECT, SHEET_MISSING -> google.connect().run();
             default -> syncMenu.show(sync, javafx.geometry.Side.TOP, 0, -4);
         }
     }
@@ -352,19 +360,6 @@ final class MainView {
         signInDialog.getDialogPane().setContent(body);
         signInDialog.setOnHidden(e -> cancel.run()); // harmless once sign-in has finished
         signInDialog.show();
-    }
-
-    private void askAboutMissingSheet() {
-        if (syncState.status() != Syncer.Status.SHEET_MISSING) return;
-        ButtonType other = new ButtonType("Try another account", ButtonData.OTHER);
-        ButtonType create = new ButtonType("Create a new sheet", ButtonData.OK_DONE);
-        ButtonType later = new ButtonType("Not now", ButtonData.CANCEL_CLOSE);
-        Alert ask = dialog("Your Time Tracker sheet wasn't found",
-                "It may have been deleted, or you may have signed in with a different Google account.\n\n"
-                        + "A new sheet gets every session saved on this computer.", other, create, later);
-        ButtonType choice = ask.showAndWait().orElse(later);
-        if (choice == create) google.createSheet().run();
-        if (choice == other) google.connect().run(); // connect always lets you pick the account
     }
 
     private void onTick() {
@@ -524,10 +519,20 @@ final class MainView {
         return m < 60 ? m + "m" : String.format("%dh %02dm", m / 60, m % 60);
     }
 
-    private void setTimerDigits(String digits) {
-        timerDigits = digits;
+    private void commitTyped() {
+        if (typed != null && !typed.isEmpty()) timerDigits = typed;
+        typed = duration.isFocused() ? "" : null;
+    }
+
+    /** While editing with nothing typed yet, the field is empty and its prompt shows the old time in grey. */
+    private String timerText() {
+        return typed == null ? showDigits(timerDigits) : typed.isEmpty() ? "" : showDigits(typed);
+    }
+
+    private void showTimer() {
         toggleClass(duration, "error", false);
-        duration.setText(showDigits(digits));
+        duration.setPromptText(showDigits(timerDigits));
+        duration.setText(timerText());
         duration.positionCaret(duration.getLength());
     }
 

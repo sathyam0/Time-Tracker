@@ -2,9 +2,12 @@ package tracker.sync;
 
 import com.google.api.client.auth.oauth2.TokenResponseException;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
+import com.google.api.client.http.GenericUrl;
 import com.google.api.client.http.HttpRequestInitializer;
 import com.google.api.client.http.HttpResponseException;
 import com.google.api.client.http.HttpTransport;
+import com.google.api.client.json.GenericJson;
+import com.google.api.client.json.JsonObjectParser;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.sheets.v4.Sheets;
 import com.google.api.services.sheets.v4.model.AddChartRequest;
@@ -76,7 +79,9 @@ public final class GoogleSheetsLog implements SessionLog {
     private final Sheets sheets;
     private final String spreadsheetId;
     private final ZoneId zone;
+    private static final long BIN_CHECK_NANOS = 60_000_000_000L;
     private Set<String> knownIds; // ids already in Log; null means "read them again before trusting"
+    long lastBinCheck = Long.MIN_VALUE / 2; // package-private so a test can make it a minute old
 
     private GoogleSheetsLog(Sheets sheets, String spreadsheetId, ZoneId zone) {
         this.sheets = sheets;
@@ -112,6 +117,7 @@ public final class GoogleSheetsLog implements SessionLog {
     public static GoogleSheetsLog open(Sheets sheets, String spreadsheetId, ZoneId zone) throws IOException {
         try {
             GoogleSheetsLog log = new GoogleSheetsLog(sheets, spreadsheetId, zone);
+            log.failIfBinned();
             Set<String> titles = sheets.spreadsheets().get(spreadsheetId).setFields("sheets.properties.title").execute()
                     .getSheets().stream().map(s -> s.getProperties().getTitle()).collect(Collectors.toSet());
             if (!titles.contains(LOG)) log.setUpLog(log.addTab(LOG));
@@ -133,6 +139,7 @@ public final class GoogleSheetsLog implements SessionLog {
     @Override
     public void log(Session session) throws IOException {
         try {
+            if (System.nanoTime() - lastBinCheck > BIN_CHECK_NANOS) failIfBinned();
             if (knownIds == null) knownIds = readIds();
             if (knownIds.contains(session.id())) return;
             sheets.spreadsheets().values()
@@ -187,6 +194,30 @@ public final class GoogleSheetsLog implements SessionLog {
             }
         }
         return e;
+    }
+
+    /**
+     * A sheet in the Bin still accepts rows, so "deleted" has to be asked of Drive. Only a clear
+     * "in the Bin" or "not found" counts: any other answer (offline, Drive API not enabled) is
+     * ignored, so a hiccup can never make the app start a new sheet.
+     */
+    void failIfBinned() throws SessionLog.DestinationGone {
+        lastBinCheck = System.nanoTime();
+        Object trashed;
+        try {
+            trashed = sheets.getRequestFactory()
+                    .buildGetRequest(new GenericUrl("https://www.googleapis.com/drive/v3/files/" + spreadsheetId + "?fields=trashed"))
+                    .setParser(new JsonObjectParser(GsonFactory.getDefaultInstance()))
+                    .execute().parseAs(GenericJson.class).get("trashed");
+        } catch (HttpResponseException e) {
+            if (e.getStatusCode() == 404) throw new SessionLog.DestinationGone("The Time Tracker sheet was deleted.", e);
+            System.err.println("Couldn't check the Bin (HTTP " + e.getStatusCode() + "); carrying on.");
+            return;
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Couldn't check the Bin: " + e.getClass().getSimpleName() + "; carrying on.");
+            return;
+        }
+        if (Boolean.TRUE.equals(trashed)) throw new SessionLog.DestinationGone("The Time Tracker sheet is in the Bin.", null);
     }
 
     private Set<String> readIds() throws IOException {
