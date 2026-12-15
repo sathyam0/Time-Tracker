@@ -37,6 +37,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
 import tracker.core.RunningSession;
 import tracker.core.Session;
 import tracker.core.Session.Mode;
@@ -70,7 +72,9 @@ final class MainView {
     private final ToggleButton stopwatchTab = new ToggleButton("Stopwatch");
     private final ToggleButton timerTab = new ToggleButton("Timer");
     private final TaskField task;
-    private final Label time = new Label();
+    /** A light system font: SF on macOS, Segoe UI on Windows, Ubuntu Sans on Ubuntu, else JavaFX's default. */
+    static final String FAMILY = Font.getFamilies().contains("Ubuntu Sans") ? "Ubuntu Sans" : "System";
+    private final ClockDigits time = new ClockDigits(Font.font(FAMILY, FontWeight.EXTRA_LIGHT, 76));
     private final TextField duration = new TextField();
     private String timerDigits = "2500"; // typed like a phone timer: digits fill hh mm ss from the right
     private final Button primary = new Button("Start");
@@ -123,9 +127,10 @@ final class MainView {
         HBox modeSwitch = new HBox(stopwatchTab, timerTab);
         modeSwitch.getStyleClass().add("mode-switch");
 
-        time.getStyleClass().add("time");
-        time.setAccessibleText("Elapsed time");
-        duration.getStyleClass().addAll("time", "duration");
+        time.setFocusTraversable(false);
+        duration.getStyleClass().add("duration");
+        // Inline so the stylesheet's font settings can't override it.
+        duration.setStyle("-fx-font-family: '" + FAMILY + "'; -fx-font-weight: 200; -fx-font-size: 44px;");
         duration.setAlignment(Pos.CENTER);
         duration.setAccessibleText("Timer duration. Type digits: 5 is 5 seconds, 500 is 5 minutes, 10000 is 1 hour");
         duration.setText(showDigits(timerDigits));
@@ -156,6 +161,7 @@ final class MainView {
         HBox footer = new HBox(today, spacer, sync);
 
         root.getStyleClass().add("main");
+        root.setStyle("-fx-font-family: '" + FAMILY + "';");
         root.setSpacing(16);
         root.getChildren().addAll(modeSwitch, task, timeSlot, buttons, footer);
     }
@@ -444,6 +450,7 @@ final class MainView {
         a.setHeaderText(title);
         a.initOwner(root.getScene().getWindow());
         a.getDialogPane().getStylesheets().addAll(root.getScene().getStylesheets());
+        a.getDialogPane().setStyle("-fx-font-family: '" + FAMILY + "';");
         return a;
     }
 

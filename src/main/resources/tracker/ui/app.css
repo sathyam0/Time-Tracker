@@ -1,21 +1,39 @@
-/* Neutral palette, 8px spacing grid. No transitions in this file: nothing here animates. */
+/*
+ * Dark minimal. Near-black canvas, one raised surface tone, soft grey text, one accent.
+ * Spacing on a 4/8 px grid. Hierarchy from weight and brightness, not from boxes.
+ * Nothing here animates except the instant press scale.
+ */
 
 .root {
+    -bg: #0c0c0e;
+    -surface: #17171a;
+    -surface-hover: #1e1e22;
+    -line: #26262b;
+    -text: #ededef;
+    -muted: #8b8b94;
+    -faint: #5c5c66;
+    -accent: #7b83ff;
+
     -fx-font-size: 14px;
-    -fx-base: #fafafa;
-    -fx-background-color: #fafafa;
-    -fx-accent: #2563eb;
-    -fx-focus-color: #2563eb;
+    -fx-base: -surface;
+    -fx-background-color: -bg;
+    -fx-accent: -accent;
+    -fx-focus-color: -accent;
     -fx-faint-focus-color: transparent;
+    -fx-text-fill: -text;
 }
 
 .main {
-    -fx-padding: 24;
+    -fx-padding: 28 28 20 28;
 }
 
-/* Mode switch: one rounded track, the selected side is a raised white pill. */
+.label {
+    -fx-text-fill: -text;
+}
+
+/* Mode switch: a quiet track; the chosen side is a slightly raised pill with bright text. */
 .mode-switch {
-    -fx-background-color: #ececef;
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
     -fx-padding: 3;
 }
@@ -23,91 +41,94 @@
 .mode-switch .toggle-button {
     -fx-background-color: transparent;
     -fx-background-radius: 7;
-    -fx-text-fill: #71717a;
-    -fx-padding: 6 12;
+    -fx-text-fill: -muted;
+    -fx-padding: 7 12;
     -fx-cursor: hand;
 }
 
 .mode-switch .toggle-button:hover {
-    -fx-text-fill: #18181b;
+    -fx-text-fill: -text;
 }
 
 .mode-switch .toggle-button:selected {
-    -fx-background-color: white;
-    -fx-text-fill: #18181b;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.10), 4, 0, 0, 1);
+    -fx-background-color: #2a2a30;
+    -fx-text-fill: -text;
 }
 
 .mode-switch .toggle-button:focused {
-    -fx-border-color: #2563eb;
-    -fx-border-width: 2;
+    -fx-border-color: -accent;
+    -fx-border-width: 1.5;
     -fx-border-radius: 8;
     -fx-border-insets: -1;
 }
 
 .mode-switch .toggle-button:disabled {
-    -fx-opacity: 0.5;
+    -fx-opacity: 0.45;
 }
 
-/* Text fields: the border thickens on focus; padding shrinks by the same amount so nothing moves. */
+/* Task field: borderless surface; the accent outline appears only on focus (padding compensates). */
 .text-field {
-    -fx-background-color: white;
-    -fx-background-radius: 8;
-    -fx-border-color: #e4e4e7;
+    -fx-background-color: -surface;
+    -fx-background-radius: 10;
+    -fx-border-color: transparent;
     -fx-border-width: 1;
-    -fx-border-radius: 8;
-    -fx-padding: 10 12;
-    -fx-text-fill: #18181b;
-    -fx-prompt-text-fill: #a1a1aa;
-    -fx-highlight-fill: #dbe5fd;
-    -fx-highlight-text-fill: #18181b;
+    -fx-border-radius: 10;
+    -fx-padding: 12 14;
+    -fx-text-fill: -text;
+    -fx-prompt-text-fill: -faint;
+    -fx-highlight-fill: #3a3f8f;
+    -fx-highlight-text-fill: -text;
+}
+
+.text-field:hover {
+    -fx-background-color: -surface-hover;
 }
 
 .text-field:focused {
-    -fx-border-color: #2563eb;
-    -fx-border-width: 2;
-    -fx-padding: 9 11;
+    -fx-border-color: -accent;
+    -fx-border-width: 1.5;
+    -fx-padding: 11.5 13.5;
 }
 
 .text-field:readonly {
     -fx-background-color: transparent;
-    -fx-border-color: transparent;
+    -fx-text-fill: -muted;
 }
 
-/* The ticking digits: monospaced, so a changing digit never shifts its neighbours. */
-.time {
-    -fx-font-family: "monospace";
-    -fx-font-size: 56px;
-    -fx-text-fill: #18181b;
+/* The clock: large, extra-light, bright. Paused dims it rather than adding a label. */
+.clock-digit {
+    -fx-text-fill: -text;
 }
 
-.time.paused {
-    -fx-opacity: 0.4;
+.clock.paused {
+    -fx-opacity: 0.35;
 }
 
+/* Timer duration: same voice as the clock, with a hairline underline that turns accent on focus. */
 .duration,
-.duration:focused {
+.duration:focused,
+.duration:hover {
     -fx-background-color: transparent;
-    -fx-border-color: transparent transparent #e4e4e7 transparent;
-    -fx-border-width: 0 0 2 0;
+    -fx-border-color: transparent transparent -line transparent;
+    -fx-border-width: 0 0 1.5 0;
     -fx-border-radius: 0;
-    -fx-padding: 0 0 4 0;
-    -fx-max-width: 330;
-    -fx-font-size: 40px; /* "00h 25m 00s" is wider than the running clock */
+    -fx-padding: 0 0 6 0;
+    -fx-max-width: 300;
+    -fx-text-fill: -text;
 }
 
 .duration:focused {
-    -fx-border-color: transparent transparent #2563eb transparent;
+    -fx-border-color: transparent transparent -accent transparent;
 }
 
 .duration.error {
-    -fx-border-color: transparent transparent #dc2626 transparent;
+    -fx-border-color: transparent transparent #f2555a transparent;
 }
 
-/* Buttons: instant 0.97 press scale so the click feels heard; focus ring sits outside the button. */
+/* Buttons: primary is a bright inverted pill, secondary a quiet surface. Press = instant 0.97. */
 .button {
-    -fx-background-radius: 8;
-    -fx-padding: 12 20;
+    -fx-background-radius: 10;
+    -fx-padding: 13 20;
     -fx-font-weight: bold;
     -fx-cursor: hand;
 }
@@ -118,113 +139,130 @@
 }
 
 .button:focused {
-    -fx-border-color: #2563eb;
-    -fx-border-width: 2;
-    -fx-border-radius: 10;
+    -fx-border-color: -accent;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 12;
     -fx-border-insets: -3;
 }
 
 .button:disabled {
-    -fx-opacity: 0.35;
+    -fx-opacity: 0.3;
 }
 
 .primary {
-    -fx-background-color: #18181b;
-    -fx-text-fill: white;
+    -fx-background-color: -text;
+    -fx-text-fill: -bg;
 }
 
 .primary:hover {
-    -fx-background-color: #3f3f46;
+    -fx-background-color: white;
 }
 
 .secondary {
-    -fx-background-color: #e4e4e7;
-    -fx-text-fill: #18181b;
+    -fx-background-color: -surface;
+    -fx-text-fill: -text;
 }
 
 .secondary:hover {
-    -fx-background-color: #d4d4d8;
+    -fx-background-color: -surface-hover;
 }
 
+/* Footer: small and dim; the only colour is the status dot or the accent on an action. */
 .muted {
-    -fx-text-fill: #71717a;
-    -fx-font-size: 13px;
+    -fx-text-fill: -muted;
+    -fx-font-size: 12.5px;
 }
 
-/* Dialogs use the same buttons. */
-.dialog-pane {
-    -fx-background-color: #fafafa;
-    -fx-padding: 8;
-}
-
-.dialog-pane .button {
-    -fx-background-color: #e4e4e7;
-    -fx-text-fill: #18181b;
-}
-
-.dialog-pane .button:default {
-    -fx-background-color: #18181b;
-    -fx-text-fill: white;
-}
-
-/* Sync spot: a quiet text button. The dot carries the status colour, the words carry the meaning. */
 .sync {
     -fx-background-color: transparent;
-    -fx-text-fill: #52525b;
-    -fx-font-size: 13px;
+    -fx-text-fill: -muted;
+    -fx-font-size: 12.5px;
     -fx-font-weight: normal;
-    -fx-padding: 2 6;
-    -fx-graphic-text-gap: 6;
+    -fx-padding: 3 8;
+    -fx-graphic-text-gap: 7;
 }
 
 .sync:hover {
-    -fx-background-color: #ececef;
+    -fx-background-color: -surface;
+    -fx-text-fill: -text;
 }
 
 .sync:disabled {
-    -fx-opacity: 0.7;
+    -fx-opacity: 0.8;
 }
 
-.dot.ok { -fx-fill: #16a34a; }
-.dot.pending { -fx-fill: #d97706; }
-.dot.failed { -fx-fill: #dc2626; }
+.sync.action {
+    -fx-text-fill: -accent;
+    -fx-font-weight: bold;
+}
+
+.dot.ok { -fx-fill: #3ecf8e; }
+.dot.pending { -fx-fill: #f5a524; }
+.dot.failed { -fx-fill: #f2555a; }
 
 .context-menu {
-    -fx-background-color: white;
-    -fx-background-radius: 8;
+    -fx-background-color: -surface;
+    -fx-background-radius: 10;
+    -fx-border-color: -line;
+    -fx-border-radius: 10;
     -fx-padding: 4;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.12), 12, 0, 0, 2);
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 18, 0, 0, 6);
 }
 
 .menu-item {
     -fx-background-radius: 6;
-    -fx-padding: 6 12;
+    -fx-padding: 7 12;
+}
+
+.menu-item .label {
+    -fx-text-fill: -text;
 }
 
 .menu-item:focused {
-    -fx-background-color: #ececef;
+    -fx-background-color: #2a2a30;
 }
 
-.menu-item:focused .label {
-    -fx-text-fill: #18181b;
+/* Dialogs: same canvas, same buttons. */
+.dialog-pane {
+    -fx-background-color: -surface;
+    -fx-padding: 12;
 }
 
-/* Clickable states (Connect, Reconnect, Sheet not found) use the accent colour. */
-.sync.action {
-    -fx-text-fill: #2563eb;
+.dialog-pane > .header-panel {
+    -fx-background-color: transparent;
+    -fx-padding: 8 8 0 8;
+}
+
+.dialog-pane > .header-panel .label {
+    -fx-font-size: 16px;
     -fx-font-weight: bold;
+}
+
+.dialog-pane > .content.label {
+    -fx-text-fill: -muted;
+    -fx-padding: 8;
+}
+
+.dialog-pane .button {
+    -fx-background-color: #2a2a30;
+    -fx-text-fill: -text;
+}
+
+.dialog-pane .button:default {
+    -fx-background-color: -text;
+    -fx-text-fill: -bg;
 }
 
 /* Timer finish: thin accent rings and a quiet caption. */
 .finish-ring {
     -fx-fill: transparent;
-    -fx-stroke: #2563eb;
-    -fx-stroke-width: 2;
+    -fx-stroke: -accent;
+    -fx-stroke-width: 1.5;
 }
 
 .finish-caption {
-    -fx-text-fill: #18181b;
-    -fx-font-size: 14px;
+    -fx-text-fill: -text;
+    -fx-font-size: 13px;
     -fx-font-weight: bold;
-    -fx-padding: 0 0 8 0;
+    -fx-padding: 0 0 6 0;
 }
