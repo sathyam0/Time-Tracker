@@ -176,6 +176,13 @@ public final class GoogleSignIn {
     }
 
     private static void handleRedirect(HttpExchange exchange, String state, CompletableFuture<String> code) throws IOException {
+        String query = exchange.getRequestURI().getRawQuery();
+        if (query == null || !query.contains("state=" + state)) {
+            // Not Google's reply to this sign-in (a favicon request, a stray or forged request): refuse it, keep waiting.
+            exchange.sendResponseHeaders(400, -1);
+            exchange.close();
+            return;
+        }
         String page;
         int status;
         try {
@@ -183,11 +190,6 @@ public final class GoogleSignIn {
             page = "You're signed in. You can close this tab and go back to Time Tracker.";
             status = 200;
         } catch (IOException | RuntimeException e) { // RuntimeException: cancelled, or a malformed query
-            if (exchange.getRequestURI().getRawQuery() == null) { // e.g. the browser asking for /favicon.ico
-                exchange.sendResponseHeaders(404, -1);
-                exchange.close();
-                return;
-            }
             code.completeExceptionally(e);
             page = "Sign-in didn't work: " + e.getMessage() + " You can close this tab and try again from Time Tracker.";
             status = 400;

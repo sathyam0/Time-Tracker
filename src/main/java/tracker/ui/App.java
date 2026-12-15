@@ -121,6 +121,8 @@ public final class App extends Application {
     }
 
     public static void main(String[] args) {
+        // IPv4 sockets: Java's default IPv6 listener isn't forwarded from Windows into WSL, which breaks sign-in there.
+        System.setProperty("java.net.preferIPv4Stack", "true");
         launch(args);
     }
 }
