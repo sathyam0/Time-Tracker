@@ -1,0 +1,300 @@
+package tracker.ui;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar.ButtonData;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import tracker.core.RunningSession;
+import tracker.core.Session;
+import tracker.core.Session.Mode;
+import tracker.core.TaskNames;
+
+/**
+ * The one window. Seven things on screen: mode switch, task, time, primary button, Stop,
+ * today's total, sync status. Keys: Enter start/pause/resume, Esc stop, Ctrl/Cmd+1/2 mode.
+ */
+final class MainView {
+
+    private static final KeyCombination STOPWATCH_KEY = new KeyCodeCombination(KeyCode.DIGIT1, KeyCombination.SHORTCUT_DOWN);
+    private static final KeyCombination TIMER_KEY = new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN);
+
+    private final Clock clock;
+    private final TaskNames names;
+    private final List<Session> sessions = new ArrayList<>(); // shortcut: in memory only, LocalStore replaces it in step 3
+
+    private final VBox root = new VBox();
+    private final ToggleButton stopwatchTab = new ToggleButton("Stopwatch");
+    private final ToggleButton timerTab = new ToggleButton("Timer");
+    private final TaskField task;
+    private final Label time = new Label();
+    private final TextField duration = new TextField("25:00");
+    private final Button primary = new Button("Start");
+    private final Button stop = new Button("Stop");
+    private final Label today = new Label();
+    private final Label sync = new Label(); // filled in by step 4
+
+    private RunningSession running;
+
+    MainView(Clock clock, TaskNames names) {
+        this.clock = clock;
+        this.names = names;
+        this.task = new TaskField(names);
+        build();
+        wire();
+        refresh();
+    }
+
+    Parent root() {
+        return root;
+    }
+
+    private void build() {
+        ToggleGroup modes = new ToggleGroup();
+        stopwatchTab.setToggleGroup(modes);
+        timerTab.setToggleGroup(modes);
+        stopwatchTab.setSelected(true);
+        // A segmented control always has one side selected.
+        modes.selectedToggleProperty().addListener((obs, old, now) -> {
+            if (now == null) old.setSelected(true);
+            refresh();
+        });
+        stopwatchTab.setMaxWidth(Double.MAX_VALUE);
+        timerTab.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(stopwatchTab, Priority.ALWAYS);
+        HBox.setHgrow(timerTab, Priority.ALWAYS);
+        HBox modeSwitch = new HBox(stopwatchTab, timerTab);
+        modeSwitch.getStyleClass().add("mode-switch");
+
+        time.getStyleClass().add("time");
+        time.setAccessibleText("Elapsed time");
+        duration.getStyleClass().addAll("time", "duration");
+        duration.setAlignment(Pos.CENTER);
+        duration.setAccessibleText("Timer duration, minutes or hours:minutes:seconds");
+        StackPane timeSlot = new StackPane(time, duration);
+        VBox.setVgrow(timeSlot, Priority.ALWAYS);
+
+        primary.getStyleClass().add("primary");
+        primary.setDefaultButton(true);
+        stop.getStyleClass().add("secondary");
+        stop.setCancelButton(true);
+        primary.setMaxWidth(Double.MAX_VALUE);
+        stop.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(primary, Priority.ALWAYS);
+        HBox.setHgrow(stop, Priority.ALWAYS);
+        HBox buttons = new HBox(12, primary, stop);
+
+        today.getStyleClass().add("muted");
+        sync.getStyleClass().add("muted");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox footer = new HBox(today, spacer, sync);
+
+        root.getStyleClass().add("main");
+        root.setSpacing(16);
+        root.getChildren().addAll(modeSwitch, task, timeSlot, buttons, footer);
+    }
+
+    private void wire() {
+        primary.setOnAction(e -> onPrimary());
+        stop.setOnAction(e -> onStop());
+        task.textProperty().addListener((obs, old, now) -> refresh());
+        duration.textProperty().addListener((obs, old, now) -> duration.getStyleClass().remove("error"));
+        root.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (running != null) return;
+            if (STOPWATCH_KEY.match(e)) { stopwatchTab.setSelected(true); e.consume(); }
+            if (TIMER_KEY.match(e)) { timerTab.setSelected(true); e.consume(); }
+        });
+        Timeline ticker = new Timeline(new KeyFrame(javafx.util.Duration.millis(100), e -> onTick()));
+        ticker.setCycleCount(Animation.INDEFINITE);
+        ticker.play();
+    }
+
+    private Mode mode() {
+        return timerTab.isSelected() ? Mode.TIMER : Mode.STOPWATCH;
+    }
+
+    private void onPrimary() {
+        if (running == null) {
+            start();
+        } else if (running.isPaused()) {
+            running.resume();
+        } else {
+            running.pause();
+        }
+        refresh();
+    }
+
+    private void start() {
+        String name = TaskNames.clean(task.getText());
+        if (name.isEmpty()) {
+            task.requestFocus();
+            return;
+        }
+        Duration target = null;
+        if (mode() == Mode.TIMER) {
+            Optional<Duration> parsed = parseDuration(duration.getText());
+            if (parsed.isEmpty()) {
+                duration.getStyleClass().add("error");
+                duration.requestFocus();
+                return;
+            }
+            target = parsed.get();
+            duration.setText(format(target));
+        }
+        String canonical = names.canonical(name);
+        task.setText(canonical);
+        running = RunningSession.start(canonical, mode(), target, clock);
+        primary.requestFocus();
+    }
+
+    private void onStop() {
+        if (running == null) return;
+        if (running.mode() == Mode.TIMER && !running.isFinished()) {
+            stopTimerEarly();
+        } else {
+            record(running.stop());
+        }
+        refresh();
+    }
+
+    /** Pauses while asking, so the time spent reading the dialog doesn't count. */
+    private void stopTimerEarly() {
+        boolean wasPaused = running.isPaused();
+        running.pause();
+        ButtonType log = new ButtonType("Log " + formatShort(running.active()), ButtonData.OK_DONE);
+        ButtonType discard = new ButtonType("Discard", ButtonData.OTHER);
+        ButtonType keepGoing = new ButtonType("Keep going", ButtonData.CANCEL_CLOSE);
+        Alert ask = new Alert(Alert.AlertType.NONE, "", log, discard, keepGoing);
+        ask.setTitle("Stop early?");
+        ask.setHeaderText("Stop the timer early?");
+        ask.setContentText("You've done " + formatShort(running.active()) + " of " + formatShort(running.target()) + ".");
+        ask.initOwner(root.getScene().getWindow());
+        ask.getDialogPane().getStylesheets().addAll(root.getScene().getStylesheets());
+        ButtonType choice = ask.showAndWait().orElse(keepGoing);
+        if (choice == log) {
+            record(running.stop());
+        } else if (choice == discard) {
+            running = null;
+        } else if (!wasPaused) {
+            running.resume();
+        }
+    }
+
+    private void record(Session session) {
+        sessions.add(session);
+        running = null;
+    }
+
+    private void onTick() {
+        if (running != null && running.mode() == Mode.TIMER && running.isFinished()) {
+            record(running.stop()); // step 5 adds the chime and finish animation here
+        }
+        refresh();
+    }
+
+    private void refresh() {
+        boolean idle = running == null;
+        boolean timerIdle = idle && mode() == Mode.TIMER;
+        stopwatchTab.setDisable(!idle);
+        timerTab.setDisable(!idle);
+        task.setEditable(idle);
+        duration.setVisible(timerIdle);
+        time.setVisible(!timerIdle);
+
+        if (idle) {
+            time.setText(format(Duration.ZERO));
+        } else if (running.mode() == Mode.TIMER) {
+            time.setText(format(ceilToSecond(running.remaining())));
+        } else {
+            time.setText(format(running.active()));
+        }
+        toggleClass(time, "paused", !idle && running.isPaused());
+
+        primary.setText(idle ? "Start" : running.isPaused() ? "Resume" : "Pause");
+        primary.setDisable(idle && TaskNames.clean(task.getText()).isEmpty());
+        stop.setDisable(idle);
+
+        String name = TaskNames.clean(task.getText());
+        today.setVisible(!name.isEmpty());
+        today.setText("Today " + formatShort(todayTotal(name)));
+    }
+
+    private Duration todayTotal(String name) {
+        String key = TaskNames.key(name);
+        LocalDate date = LocalDate.now(clock);
+        Duration total = sessions.stream()
+                .filter(s -> s.date(clock.getZone()).equals(date) && TaskNames.key(s.task()).equals(key))
+                .map(Session::active)
+                .reduce(Duration.ZERO, Duration::plus);
+        if (running != null && TaskNames.key(running.task()).equals(key) && running.start().atZone(clock.getZone()).toLocalDate().equals(date)) {
+            total = total.plus(running.active());
+        }
+        return total;
+    }
+
+    private static void toggleClass(javafx.scene.Node node, String cls, boolean on) {
+        if (on && !node.getStyleClass().contains(cls)) node.getStyleClass().add(cls);
+        if (!on) node.getStyleClass().remove(cls);
+    }
+
+    private static Duration ceilToSecond(Duration d) {
+        return Duration.ofSeconds((d.toMillis() + 999) / 1000);
+    }
+
+    /** "25:00" under an hour, "1:05:00" from an hour up. */
+    static String format(Duration d) {
+        long s = d.toSeconds();
+        return s >= 3600
+                ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format("%02d:%02d", s / 60, s % 60);
+    }
+
+    /** "45s", "12m", "1h 05m". */
+    static String formatShort(Duration d) {
+        long s = d.toSeconds();
+        if (s < 60) return s + "s";
+        long m = s / 60;
+        return m < 60 ? m + "m" : String.format("%dh %02dm", m / 60, m % 60);
+    }
+
+    /** Accepts "25" (minutes), "25:00" (minutes:seconds) or "1:30:00" (hours:minutes:seconds). */
+    static Optional<Duration> parseDuration(String text) {
+        String[] parts = text.strip().split(":", -1);
+        if (parts.length > 3) return Optional.empty();
+        long[] n = new long[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            if (!parts[i].matches("\\d{1,4}")) return Optional.empty();
+            n[i] = Long.parseLong(parts[i]);
+        }
+        Duration d = switch (n.length) {
+            case 1 -> Duration.ofMinutes(n[0]);
+            case 2 -> Duration.ofMinutes(n[0]).plusSeconds(n[1]);
+            default -> Duration.ofHours(n[0]).plusMinutes(n[1]).plusSeconds(n[2]);
+        };
+        return d.isZero() ? Optional.empty() : Optional.of(d);
+    }
+}

@@ -15,7 +15,7 @@ public final class TaskNames {
         return raw == null ? "" : raw.replaceAll("[\\s\\p{Z}]+", " ").strip();
     }
 
-    static String key(String name) {
+    public static String key(String name) {
         return clean(name).toLowerCase(Locale.ROOT);
     }
 

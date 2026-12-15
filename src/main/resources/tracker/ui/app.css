@@ -1,0 +1,167 @@
+/* Neutral palette, 8px spacing grid. No transitions in this file: nothing here animates. */
+
+.root {
+    -fx-font-size: 14px;
+    -fx-base: #fafafa;
+    -fx-background-color: #fafafa;
+    -fx-accent: #2563eb;
+    -fx-focus-color: #2563eb;
+    -fx-faint-focus-color: transparent;
+}
+
+.main {
+    -fx-padding: 24;
+}
+
+/* Mode switch: one rounded track, the selected side is a raised white pill. */
+.mode-switch {
+    -fx-background-color: #ececef;
+    -fx-background-radius: 10;
+    -fx-padding: 3;
+}
+
+.mode-switch .toggle-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7;
+    -fx-text-fill: #71717a;
+    -fx-padding: 6 12;
+    -fx-cursor: hand;
+}
+
+.mode-switch .toggle-button:hover {
+    -fx-text-fill: #18181b;
+}
+
+.mode-switch .toggle-button:selected {
+    -fx-background-color: white;
+    -fx-text-fill: #18181b;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.10), 4, 0, 0, 1);
+}
+
+.mode-switch .toggle-button:focused {
+    -fx-border-color: #2563eb;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+    -fx-border-insets: -1;
+}
+
+.mode-switch .toggle-button:disabled {
+    -fx-opacity: 0.5;
+}
+
+/* Text fields: the border thickens on focus; padding shrinks by the same amount so nothing moves. */
+.text-field {
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+    -fx-border-color: #e4e4e7;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 10 12;
+    -fx-text-fill: #18181b;
+    -fx-prompt-text-fill: #a1a1aa;
+    -fx-highlight-fill: #dbe5fd;
+    -fx-highlight-text-fill: #18181b;
+}
+
+.text-field:focused {
+    -fx-border-color: #2563eb;
+    -fx-border-width: 2;
+    -fx-padding: 9 11;
+}
+
+.text-field:readonly {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+/* The ticking digits: monospaced, so a changing digit never shifts its neighbours. */
+.time {
+    -fx-font-family: "monospace";
+    -fx-font-size: 56px;
+    -fx-text-fill: #18181b;
+}
+
+.time.paused {
+    -fx-opacity: 0.4;
+}
+
+.duration,
+.duration:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent #e4e4e7 transparent;
+    -fx-border-width: 0 0 2 0;
+    -fx-border-radius: 0;
+    -fx-padding: 0 0 4 0;
+    -fx-max-width: 260;
+}
+
+.duration:focused {
+    -fx-border-color: transparent transparent #2563eb transparent;
+}
+
+.duration.error {
+    -fx-border-color: transparent transparent #dc2626 transparent;
+}
+
+/* Buttons: instant 0.97 press scale so the click feels heard; focus ring sits outside the button. */
+.button {
+    -fx-background-radius: 8;
+    -fx-padding: 12 20;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.button:pressed {
+    -fx-scale-x: 0.97;
+    -fx-scale-y: 0.97;
+}
+
+.button:focused {
+    -fx-border-color: #2563eb;
+    -fx-border-width: 2;
+    -fx-border-radius: 10;
+    -fx-border-insets: -3;
+}
+
+.button:disabled {
+    -fx-opacity: 0.35;
+}
+
+.primary {
+    -fx-background-color: #18181b;
+    -fx-text-fill: white;
+}
+
+.primary:hover {
+    -fx-background-color: #3f3f46;
+}
+
+.secondary {
+    -fx-background-color: #e4e4e7;
+    -fx-text-fill: #18181b;
+}
+
+.secondary:hover {
+    -fx-background-color: #d4d4d8;
+}
+
+.muted {
+    -fx-text-fill: #71717a;
+    -fx-font-size: 13px;
+}
+
+/* Dialogs use the same buttons. */
+.dialog-pane {
+    -fx-background-color: #fafafa;
+    -fx-padding: 8;
+}
+
+.dialog-pane .button {
+    -fx-background-color: #e4e4e7;
+    -fx-text-fill: #18181b;
+}
+
+.dialog-pane .button:default {
+    -fx-background-color: #18181b;
+    -fx-text-fill: white;
+}
