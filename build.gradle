@@ -27,3 +27,12 @@ application {
 }
 
 test { useJUnitPlatform() }
+
+run {
+    // WSL only: render on the real GPU through Mesa's D3D12 driver instead of in software.
+    // JavaFX distrusts Mesa by default, hence forceGPU. Nothing changes on other machines.
+    if (System.getenv('WSL_DISTRO_NAME')) {
+        environment 'GALLIUM_DRIVER', 'd3d12'
+        jvmArgs '-Dprism.forceGPU=true'
+    }
+}
