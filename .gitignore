@@ -1,0 +1,23 @@
+# Build output
+build/
+.gradle/
+out/
+bin/
+*.class
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+
+# Local config and Google keys (the app reads these from ~/.timetracker/, but never commit a copy)
+config.properties
+*.json
+!**/src/**/*.json
+
+# Windows download marker
+*:Zone.Identifier
