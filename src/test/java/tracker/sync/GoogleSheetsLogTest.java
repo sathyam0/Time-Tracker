@@ -83,13 +83,14 @@ class GoogleSheetsLogTest {
     @Test
     void rowSendsDatesAndDurationsAsSheetNumbersAndCountsOnTheStartDate() {
         List<Object> row = GoogleSheetsLog.row(session("id-1", "Mario Kart 8 Deluxe"), ZONE);
-        assertEquals("id-1", row.get(0));
-        assertEquals(46371.0, row.get(1));                                  // 15 Dec 2026, the start date
-        assertEquals("Mario Kart 8 Deluxe", row.get(2));
-        assertEquals("Timer", row.get(3));
-        assertEquals(46371 + (23 * 60 + 50) / 1440.0, (double) row.get(4), 1e-9); // 23:50 on the 15th
-        assertEquals(46372 + 15 / 1440.0, (double) row.get(5), 1e-9);             // 00:15 on the 16th
-        assertEquals((25 * 60 + 3) / 86400.0, (double) row.get(6), 1e-12);        // 0:25:03 as a fraction of a day
+        assertEquals(46371.0, row.get(0));                                  // 15 Dec 2026, the start date
+        assertEquals("Mario Kart 8 Deluxe", row.get(1));
+        assertEquals("Timer", row.get(2));
+        assertEquals(46371 + (23 * 60 + 50) / 1440.0, (double) row.get(3), 1e-9); // 23:50 on the 15th
+        assertEquals(46372 + 15 / 1440.0, (double) row.get(4), 1e-9);             // 00:15 on the 16th
+        assertEquals((25 * 60 + 3) / 86400.0, (double) row.get(5), 1e-12);        // 0:25:03 as a fraction of a day
+        assertEquals("id-1", row.get(GoogleSheetsLog.ID_COLUMN));            // last, hidden: see HEADERS
+        assertEquals(GoogleSheetsLog.HEADERS.size(), row.size());
     }
 
     @Test
@@ -108,7 +109,7 @@ class GoogleSheetsLogTest {
         GoogleSheetsLog log = openWithLog();
         List<String> idsInSheet = new ArrayList<>();
         server.handler = call -> {
-            if (call.url().contains("Log!A2:A")) {
+            if (call.url().contains("Log!G2:G")) {
                 StringBuilder values = new StringBuilder();
                 for (String id : idsInSheet) values.append(values.isEmpty() ? "" : ",").append("[\"").append(id).append("\"]");
                 return json(200, "{\"values\":[" + values + "]}");
@@ -157,7 +158,7 @@ class GoogleSheetsLogTest {
     void openAddsOnlyWhatIsMissingAndNeverOverwrites() throws IOException {
         server.handler = call -> call.url().contains("fields=sheets.properties.title")
                 ? json(200, "{\"sheets\":[{\"properties\":{\"title\":\"Log\"}},{\"properties\":{\"title\":\"My notes\"}}]}")
-                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"Session ID\",\"Date\"]]}")
+                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"Date\",\"Task\"]]}")
                 : call.body() != null && call.body().contains("addSheet")
                         ? json(200, "{\"replies\":[{\"addSheet\":{\"properties\":{\"sheetId\":42,\"title\":\"Summary\"}}}]}")
                 : json(200, "{}");
@@ -214,7 +215,7 @@ class GoogleSheetsLogTest {
                 ? error(403, "PERMISSION_DENIED", "Drive API has not been used in project")
                 : call.url().contains("fields=sheets.properties.title")
                 ? json(200, "{\"sheets\":[{\"properties\":{\"title\":\"Log\"}},{\"properties\":{\"title\":\"Summary\"}}]}")
-                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"Session ID\"]]}")
+                : call.url().contains("Log!A1:G1") ? json(200, "{\"values\":[[\"Date\"]]}")
                 : json(200, "{}");
         assertEquals("sheet-1", GoogleSheetsLog.open(api, "sheet-1", ZONE).id());
     }

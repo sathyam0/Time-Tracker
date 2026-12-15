@@ -60,14 +60,19 @@ public final class GoogleSheetsLog implements SessionLog {
 
     static final String LOG = "Log";
     static final String SUMMARY = "Summary";
-    static final List<Object> HEADERS = List.of("Session ID", "Date", "Task", "Mode", "Started", "Ended", "Time spent");
-    static final String SUMMARY_TABLE = "=QUERY(Log!A:G, \"select C, sum(G), count(A), avg(G), max(B) "
-            + "where A is not null group by C order by sum(G) desc "
-            + "label C 'Task', sum(G) 'Total time', count(A) 'Sessions', avg(G) 'Average', max(B) 'Last done'\", 1)";
+    /**
+     * The session id is the last column, hidden. Not the first: Google's append skips a hidden
+     * first column and writes every row one column to the right (seen live, 2026-12-15).
+     */
+    static final List<Object> HEADERS = List.of("Date", "Task", "Mode", "Started", "Ended", "Time spent", "Session ID");
+    static final int ID_COLUMN = 6; // G
+    static final String SUMMARY_TABLE = "=QUERY(Log!A:G, \"select B, sum(F), count(G), avg(F), max(A) "
+            + "where G is not null group by B order by sum(F) desc "
+            + "label B 'Task', sum(F) 'Total time', count(G) 'Sessions', avg(F) 'Average', max(A) 'Last done'\", 1)";
     static final String THIS_WEEK = "=MAP(A2:A, LAMBDA(t, IF(t=\"\", \"\", "
-            + "SUMIFS(Log!G2:G, Log!C2:C, t, Log!B2:B, \">=\"&(TODAY()-WEEKDAY(TODAY(), 2)+1)))))";
+            + "SUMIFS(Log!F2:F, Log!B2:B, t, Log!A2:A, \">=\"&(TODAY()-WEEKDAY(TODAY(), 2)+1)))))";
     static final String THIS_MONTH = "=MAP(A2:A, LAMBDA(t, IF(t=\"\", \"\", "
-            + "SUMIFS(Log!G2:G, Log!C2:C, t, Log!B2:B, \">=\"&(EOMONTH(TODAY(), -1)+1)))))";
+            + "SUMIFS(Log!F2:F, Log!B2:B, t, Log!A2:A, \">=\"&(EOMONTH(TODAY(), -1)+1)))))";
     /** Total hours as a plain number, for the chart (charts can't read [h]:mm durations). Column is hidden. */
     static final String HOURS = "=MAP(B2:B, LAMBDA(x, IF(x=\"\", \"\", x*24)))";
     /** RAW: values are stored exactly as sent, so a task named "=SUM(A1)" is text, never a formula. */
@@ -145,7 +150,9 @@ public final class GoogleSheetsLog implements SessionLog {
             sheets.spreadsheets().values()
                     .append(spreadsheetId, LOG + "!A:G", new ValueRange().setValues(List.of(row(session, zone))))
                     .setValueInputOption(RAW)
-                    .setInsertDataOption("INSERT_ROWS")
+                    // OVERWRITE fills the empty, pre-formatted rows below the table. INSERT_ROWS would copy the
+                    // header's formatting onto each row and push Summary's Log!X2:X references down a row (seen live).
+                    .setInsertDataOption("OVERWRITE")
                     .execute();
             knownIds.add(session.id());
         } catch (IOException e) {
@@ -160,13 +167,13 @@ public final class GoogleSheetsLog implements SessionLog {
      */
     static List<Object> row(Session s, ZoneId zone) {
         return List.of(
-                s.id(),
                 serial(s.date(zone)),
                 s.task(),
                 s.mode() == Session.Mode.TIMER ? "Timer" : "Stopwatch",
                 serial(s.start().atZone(zone)),
                 serial(s.end().atZone(zone)),
-                s.active().toMillis() / 86_400_000.0);
+                s.active().toMillis() / 86_400_000.0,
+                s.id());
     }
 
     static double serial(LocalDate date) {
@@ -221,7 +228,7 @@ public final class GoogleSheetsLog implements SessionLog {
     }
 
     private Set<String> readIds() throws IOException {
-        List<List<Object>> col = sheets.spreadsheets().values().get(spreadsheetId, LOG + "!A2:A").execute().getValues();
+        List<List<Object>> col = sheets.spreadsheets().values().get(spreadsheetId, LOG + "!G2:G").execute().getValues();
         Set<String> ids = new HashSet<>();
         if (col != null) col.stream().filter(r -> !r.isEmpty()).forEach(r -> ids.add(String.valueOf(r.get(0))));
         return ids;
@@ -236,11 +243,11 @@ public final class GoogleSheetsLog implements SessionLog {
         writeHeaders();
         batch(List.of(
                 header(sheetId),
-                columnFormat(sheetId, 1, 2, "DATE", "ddd d mmm yyyy"),
-                columnFormat(sheetId, 4, 6, "TIME", "hh:mm"),
-                columnFormat(sheetId, 6, 7, "TIME", "[h]:mm:ss"),
-                hideColumn(sheetId, 0),                            // the session id is for the app, not for you
-                width(sheetId, 1, 2, 140), width(sheetId, 2, 3, 220), width(sheetId, 3, 7, 100)));
+                columnFormat(sheetId, 0, 1, "DATE", "ddd d mmm yyyy"),
+                columnFormat(sheetId, 3, 5, "TIME", "hh:mm"),
+                columnFormat(sheetId, 5, 6, "NUMBER", "[h]:mm:ss"), // NUMBER, not TIME: QUERY won't sum a time-of-day column
+                hideColumn(sheetId, ID_COLUMN),                    // the session id is for the app, not for you
+                width(sheetId, 0, 1, 140), width(sheetId, 1, 2, 220), width(sheetId, 2, 6, 100)));
     }
 
     private void setUpSummary(int sheetId) throws IOException {
