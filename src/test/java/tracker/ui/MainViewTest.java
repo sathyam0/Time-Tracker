@@ -19,18 +19,29 @@ import tracker.core.Session.Mode;
 class MainViewTest {
 
     @Test
-    void parsesMinutesMinutesSecondsAndHours() {
-        assertEquals(Optional.of(ofMinutes(25)), MainView.parseDuration("25"));
-        assertEquals(Optional.of(ofMinutes(25)), MainView.parseDuration(" 25:00 "));
-        assertEquals(Optional.of(ofSeconds(90)), MainView.parseDuration("1:30"));
-        assertEquals(Optional.of(ofMinutes(90)), MainView.parseDuration("1:30:00"));
+    void timerDigitsFillFromTheRightLikeAPhoneTimer() {
+        assertEquals(ofSeconds(5), MainView.timerDuration("5"));
+        assertEquals(ofMinutes(5), MainView.timerDuration("500"));
+        assertEquals(ofMinutes(90), MainView.timerDuration("13000"));
+        assertEquals(ofSeconds(90), MainView.timerDuration("90"));
+        assertEquals(Duration.ZERO, MainView.timerDuration(""));
+        assertEquals("00h 00m 05s", MainView.showDigits("5"));
+        assertEquals("01h 30m 00s", MainView.showDigits("13000"));
     }
 
     @Test
-    void rejectsZeroAndGarbage() {
-        for (String bad : new String[] {"", "0", "00:00", "abc", "-5", "1:2:3:4", "1.5", "25:"}) {
-            assertEquals(Optional.empty(), MainView.parseDuration(bad), bad);
-        }
+    void typingDigitsDropsLeadingZerosAndStopsAtSix() {
+        String d = "";
+        for (char c : "0005".toCharArray()) d = MainView.pushDigit(d, c);
+        assertEquals("5", d);
+        assertEquals("123456", MainView.pushDigit("123456", '7'));
+    }
+
+    @Test
+    void overflowIsTidiedWhenTheTimerStarts() {
+        assertEquals("130", MainView.digitsOf(ofSeconds(90)));
+        assertEquals("2500", MainView.digitsOf(ofMinutes(25)));
+        assertEquals("13000", MainView.digitsOf(ofMinutes(90)));
     }
 
     @Test

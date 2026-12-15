@@ -71,7 +71,8 @@ final class MainView {
     private final ToggleButton timerTab = new ToggleButton("Timer");
     private final TaskField task;
     private final Label time = new Label();
-    private final TextField duration = new TextField("25:00");
+    private final TextField duration = new TextField();
+    private String timerDigits = "2500"; // typed like a phone timer: digits fill hh mm ss from the right
     private final Button primary = new Button("Start");
     private final Button stop = new Button("Stop");
     private final Label today = new Label();
@@ -126,7 +127,8 @@ final class MainView {
         time.setAccessibleText("Elapsed time");
         duration.getStyleClass().addAll("time", "duration");
         duration.setAlignment(Pos.CENTER);
-        duration.setAccessibleText("Timer duration, minutes or hours:minutes:seconds");
+        duration.setAccessibleText("Timer duration. Type digits: 5 is 5 seconds, 500 is 5 minutes, 10000 is 1 hour");
+        duration.setText(showDigits(timerDigits));
         timeSlot.getChildren().addAll(time, duration);
         VBox.setVgrow(timeSlot, Priority.ALWAYS);
         finish = new FinishAnimation(timeSlot, time, duration, reduceMotion);
@@ -163,7 +165,21 @@ final class MainView {
         sync.setOnAction(e -> onSyncButton());
         stop.setOnAction(e -> onStop());
         task.textProperty().addListener((obs, old, now) -> refresh());
-        duration.textProperty().addListener((obs, old, now) -> duration.getStyleClass().remove("error"));
+        // Digits only, filling from the right; Backspace removes the last one. Paste and cut are undone.
+        duration.addEventFilter(KeyEvent.KEY_TYPED, e -> {
+            String c = e.getCharacter();
+            if (c.length() == 1 && Character.isDigit(c.charAt(0))) setTimerDigits(pushDigit(timerDigits, c.charAt(0)));
+            e.consume();
+        });
+        duration.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.BACK_SPACE) {
+                setTimerDigits(timerDigits.isEmpty() ? "" : timerDigits.substring(0, timerDigits.length() - 1));
+                e.consume();
+            }
+        });
+        duration.textProperty().addListener((obs, old, now) -> {
+            if (!now.equals(showDigits(timerDigits))) duration.setText(showDigits(timerDigits));
+        });
         // Any key or click ends the finish celebration at once, so it never blocks editing the next timer.
         root.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> finish.stop());
         root.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -203,14 +219,13 @@ final class MainView {
         }
         Duration target = null;
         if (mode() == Mode.TIMER) {
-            Optional<Duration> parsed = parseDuration(duration.getText());
-            if (parsed.isEmpty()) {
-                duration.getStyleClass().add("error");
+            target = timerDuration(timerDigits);
+            if (target.isZero()) {
+                toggleClass(duration, "error", true);
                 duration.requestFocus();
                 return;
             }
-            target = parsed.get();
-            duration.setText(format(target));
+            setTimerDigits(digitsOf(target)); // "90" seconds becomes 00h 01m 30s
         }
         String canonical = names.canonical(name);
         task.setText(canonical);
@@ -502,20 +517,35 @@ final class MainView {
         return m < 60 ? m + "m" : String.format("%dh %02dm", m / 60, m % 60);
     }
 
-    /** Accepts "25" (minutes), "25:00" (minutes:seconds) or "1:30:00" (hours:minutes:seconds). */
-    static Optional<Duration> parseDuration(String text) {
-        String[] parts = text.strip().split(":", -1);
-        if (parts.length > 3) return Optional.empty();
-        long[] n = new long[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            if (!parts[i].matches("\\d{1,4}")) return Optional.empty();
-            n[i] = Long.parseLong(parts[i]);
-        }
-        Duration d = switch (n.length) {
-            case 1 -> Duration.ofMinutes(n[0]);
-            case 2 -> Duration.ofMinutes(n[0]).plusSeconds(n[1]);
-            default -> Duration.ofHours(n[0]).plusMinutes(n[1]).plusSeconds(n[2]);
-        };
-        return d.isZero() ? Optional.empty() : Optional.of(d);
+    private void setTimerDigits(String digits) {
+        timerDigits = digits;
+        toggleClass(duration, "error", false);
+        duration.setText(showDigits(digits));
+        duration.positionCaret(duration.getLength());
+    }
+
+    /** Adds a typed digit on the right; leading zeros are dropped and at most 6 digits (hh mm ss) are kept. */
+    static String pushDigit(String digits, char d) {
+        String next = (digits + d).replaceFirst("^0+", "");
+        return next.length() > 6 ? digits : next;
+    }
+
+    /** "5" is 5 s, "500" is 5 min, "13000" is 1 h 30 min. Each pair may overflow: "90" is 90 s. */
+    static Duration timerDuration(String digits) {
+        String p = ("000000" + digits).substring(digits.length());
+        return Duration.ofHours(Long.parseLong(p.substring(0, 2)))
+                .plusMinutes(Long.parseLong(p.substring(2, 4)))
+                .plusSeconds(Long.parseLong(p.substring(4, 6)));
+    }
+
+    /** The digits a duration would be typed as, after tidying overflow (90 s becomes "130"). */
+    static String digitsOf(Duration d) {
+        long s = Math.min(d.toSeconds(), 99 * 3600 + 59 * 60 + 59);
+        return String.valueOf(s / 3600 * 10000 + s / 60 % 60 * 100 + s % 60).replaceFirst("^0+", "");
+    }
+
+    static String showDigits(String digits) {
+        String p = ("000000" + digits).substring(digits.length());
+        return p.substring(0, 2) + "h " + p.substring(2, 4) + "m " + p.substring(4, 6) + "s";
     }
 }
