@@ -16,17 +16,43 @@ You type what you're working on, start a stopwatch or a countdown, and stop when
 
 The app works without Google. If you never connect, sessions stay in `~/.timetracker/sessions.tsv`.
 
-## Download
+## Install
 
-Installers for macOS, Windows and Linux are on the [Releases page](https://github.com/sathyam0/Time-Tracker/releases). They include their own Java, so there's nothing else to install, and Connect Google works without any setup.
+Download the installer for your computer from the [Releases page](https://github.com/sathyam0/Time-Tracker/releases). Each one includes its own Java, so you don't need to install anything else, and Connect Google works with no setup.
 
-The installers aren't signed, so the first launch needs one extra step:
+The installers aren't signed with a paid developer certificate, so macOS and Windows warn you the first time. The steps below include getting past that.
 
-- macOS: open the app, then go to System Settings, Privacy & Security, and click Open Anyway.
-- Windows: if SmartScreen appears, click More info, then Run anyway.
-- Linux: install the `.deb` with `sudo apt install ./time-tracker_*.deb`.
+### macOS (Apple silicon)
 
-The macOS build is for Apple silicon Macs.
+1. Download `Time Tracker-1.0.0.dmg` and open it.
+2. Drag Time Tracker into the Applications folder.
+3. Open Time Tracker from Applications. macOS will say it can't check the app for malicious software. Click Done.
+4. Open System Settings, go to Privacy & Security, scroll down to the message about Time Tracker, and click Open Anyway. Confirm with your password.
+
+From then on it opens normally. This build doesn't run on Intel Macs.
+
+### Windows
+
+1. Download `Time Tracker-1.0.0.msi` and open it.
+2. If a blue "Windows protected your PC" box appears, click More info, then Run anyway.
+3. Follow the installer. You can choose the folder, and it adds Time Tracker to the Start menu and the desktop.
+
+### Linux (Ubuntu 24.04 or newer)
+
+1. Download `time-tracker_1.0.0_amd64.deb`.
+2. In a terminal, in the folder you downloaded it to, run:
+
+   ```sh
+   sudo apt install ./time-tracker_1.0.0_amd64.deb
+   ```
+
+3. Start Time Tracker from your applications menu.
+
+### After installing
+
+Click Connect Google at the bottom of the window if you want your sessions in a spreadsheet. You can also skip it and keep everything on your computer.
+
+To uninstall, drag the app to the Trash on macOS, remove it under Settings, Apps on Windows, or run `sudo apt remove time-tracker` on Linux. Your sessions stay in the `.timetracker` folder in your home folder, and the spreadsheet stays in your Google Drive, until you delete them.
 
 ## Running from source
 
