@@ -1,10 +1,18 @@
 # Time Tracker
 
-A small desktop timer that writes every session to your own Google Sheet, so you can see where your hours go without typing them in.
+A desktop timer for people with ADHD that logs how long each task really takes, so you can stop guessing.
 
 ![A running timer and a running stopwatch](docs/screenshot.png)
 
-You type what you're working on, start a stopwatch or a countdown, and stop when you're done. Each session is saved on your computer first and then added to a "Time Tracker" spreadsheet in your Google Drive. The sheet has a Log tab with one row per session and a Summary tab with totals per task, this week, this month and a chart.
+## Why
+
+Many people with ADHD have time blindness: they can't rely on an internal clock to tell how long a task will take or how much time has passed. Washing up "takes five minutes" until it takes forty. Plans built on those guesses fall apart.
+
+Time Tracker hands the clock to the computer. You time a task once, and then again the next time you do it. Every session goes into a spreadsheet that works out how long each task takes on average. After a few rounds, "how long does this take?" has a real answer: a number from your own history in place of a guess. Seeing those numbers again and again can also help your own sense of time catch up.
+
+## How it works
+
+You type what you're working on, start a stopwatch or a countdown, and stop when you're done. There's nothing to fill in afterwards. Each session is saved on your computer first and then added to a "Time Tracker" spreadsheet in your Google Drive (Google Sheets). The Log tab has one row per session. The Summary tab shows, for every task, the total time, the number of sessions, the average session length, and the time spent this week and this month, with a chart.
 
 The app works without Google. If you never connect, sessions stay in `~/.timetracker/sessions.tsv`.
 
