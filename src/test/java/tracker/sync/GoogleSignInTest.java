@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -64,5 +65,26 @@ class GoogleSignInTest {
         Path home = dir.resolve("oauth-client.json");
         Files.writeString(home, "{ this is not json");
         assertEquals(Optional.empty(), GoogleSignIn.load(dir.resolve("tokens"), home));
+    }
+
+    @Test
+    void redirectPageIsPlainTextSoAnErrorCanNeverRunAsScript() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        CompletableFuture<String> code = new CompletableFuture<>();
+        server.createContext("/", ex -> GoogleSignIn.handleRedirect(ex, "s3cret", code));
+        server.start();
+        try {
+            var reply = java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(
+                            java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort()
+                                    + "/?state=s3cret&error=%3Cscript%3Ealert(1)%3C%2Fscript%3E")).build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, reply.statusCode());
+            assertTrue(reply.headers().firstValue("Content-Type").orElse("").startsWith("text/plain"));
+            assertEquals("nosniff", reply.headers().firstValue("X-Content-Type-Options").orElse(""));
+            assertTrue(code.isCompletedExceptionally());
+        } finally {
+            server.stop(0);
+        }
     }
 }

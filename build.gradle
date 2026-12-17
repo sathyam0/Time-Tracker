@@ -17,6 +17,10 @@ javafx {
 dependencies {
     implementation 'com.google.apis:google-api-services-sheets:v4-rev20261202-2.9.4'
 
+    constraints {
+        // CVE-2026-102554 (memory exhaustion when deserializing Guava collections). Drop once the Google client ships 33.7.2+.
+        implementation('com.google.guava:guava:33.7.2-jre') { because 'GHSA-xxph-c9ww-hj94' }
+    }
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

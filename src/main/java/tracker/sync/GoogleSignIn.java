@@ -175,7 +175,7 @@ public final class GoogleSignIn {
                 .build();
     }
 
-    private static void handleRedirect(HttpExchange exchange, String state, CompletableFuture<String> code) throws IOException {
+    static void handleRedirect(HttpExchange exchange, String state, CompletableFuture<String> code) throws IOException {
         String query = exchange.getRequestURI().getRawQuery();
         if (query == null || !query.contains("state=" + state)) {
             // Not Google's reply to this sign-in (a favicon request, a stray or forged request): refuse it, keep waiting.
@@ -194,9 +194,10 @@ public final class GoogleSignIn {
             page = "Sign-in didn't work: " + e.getMessage() + " You can close this tab and try again from Time Tracker.";
             status = 400;
         }
-        byte[] body = ("<!doctype html><meta charset=utf-8><title>Time Tracker</title>"
-                + "<p style=\"font:16px system-ui;margin:3em\">" + page + "</p>").getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        // Plain text, never HTML: the message can echo Google's error text, which must not be able to run as a page.
+        byte[] body = page.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.sendResponseHeaders(status, body.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(body);
