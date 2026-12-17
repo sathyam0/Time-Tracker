@@ -2,7 +2,7 @@
 
 A desktop timer for people with ADHD that logs how long each task really takes, so you can stop guessing.
 
-![A running timer and a running stopwatch](docs/screenshot.png)
+![Time Tracker on macOS, set to a 5 second timer for a task called Reading, with the sync status showing Synced](docs/app-macos.png)
 
 ## Why
 
@@ -13,6 +13,10 @@ Time Tracker hands the clock to the computer. You time a task once, and then aga
 ## How it works
 
 You type what you're working on, start a stopwatch or a countdown, and stop when you're done. There's nothing to fill in afterwards. Each session is saved on your computer first and then added to a "Time Tracker" spreadsheet in your Google Drive (Google Sheets). The Log tab has one row per session. The Summary tab shows, for every task, the total time, the number of sessions, the average session length, and the time spent this week and this month, with a chart.
+
+Three short timer sessions for the same task, as they appear on the Log tab:
+
+![The Log tab with three timer sessions for Reading on Thu 17 Dec 2026, each 0:00:05](docs/sheet-log.png)
 
 The app works without Google. If you never connect, sessions stay in `~/.timetracker/sessions.tsv`.
 
