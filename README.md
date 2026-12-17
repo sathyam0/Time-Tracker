@@ -22,13 +22,13 @@ The app works without Google. If you never connect, sessions stay in `~/.timetra
 
 ## Install
 
-Download the installer for your computer from the [Releases page](https://github.com/sathyam0/Time-Tracker/releases). Each one includes its own Java, so you don't need to install anything else, and Connect Google works with no setup.
+Download the installer for your computer from the latest release on the [Releases page](https://github.com/sathyam0/Time-Tracker/releases). Each one includes its own Java, so you don't need to install anything else, and Connect Google works with no setup.
 
 The installers aren't signed with a paid developer certificate, so macOS and Windows warn you the first time. The steps below include getting past that.
 
 ### macOS (Apple silicon)
 
-1. Download `Time Tracker-1.0.0.dmg` and open it.
+1. Download the `.dmg` file and open it.
 2. Drag Time Tracker into the Applications folder.
 3. Open Time Tracker from Applications. macOS will say it can't check the app for malicious software. Click Done.
 4. Open System Settings, go to Privacy & Security, scroll down to the message about Time Tracker, and click Open Anyway. Confirm with your password.
@@ -37,17 +37,17 @@ From then on it opens normally. This build doesn't run on Intel Macs.
 
 ### Windows
 
-1. Download `Time Tracker-1.0.0.msi` and open it.
+1. Download the `.msi` file and open it.
 2. If a blue "Windows protected your PC" box appears, click More info, then Run anyway.
 3. Follow the installer. You can choose the folder, and it adds Time Tracker to the Start menu and the desktop.
 
 ### Linux (Ubuntu 24.04 or newer)
 
-1. Download `time-tracker_1.0.0_amd64.deb`.
+1. Download the `.deb` file.
 2. In a terminal, in the folder you downloaded it to, run:
 
    ```sh
-   sudo apt install ./time-tracker_1.0.0_amd64.deb
+   sudo apt install ./time-tracker_*_amd64.deb
    ```
 
 3. Start Time Tracker from your applications menu.
